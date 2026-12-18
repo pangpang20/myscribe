@@ -7,6 +7,8 @@ let state: CaptureState = { active: false, paused: false };
 let lastInput: { el: Element; at: number; prevHad: boolean } | null = null;
 let lastToggleClick: { el: Element; at: number } | null = null;
 let pendingInput: Element | null = null;
+let inputSessionCounter = 0;
+let currentSession: { el: Element; id: number } | null = null;
 let scrollTimer: ReturnType<typeof setTimeout> | null = null;
 let lastScrollTarget: EventTarget | null = null;
 
@@ -214,7 +216,8 @@ export function installRecorder(deps: RecorderDeps): () => void {
       value = rr.value; hasValue = !!rawValue; redacted = rr.redacted;
       if (redacted) info.redacted = true;
     }
-    const draft: ActionDraft = { kind: 'input', info, value, hasValue, hadPreviousValue: had };
+    const sessionId = currentSession && currentSession.el === el ? currentSession.id : undefined;
+    const draft: ActionDraft = { kind: 'input', info, value, hasValue, hadPreviousValue: had, inputSession: sessionId };
     // 脱敏字段在截图上自动加模糊标注由后台按 draft.info.redacted 处理（见 background buildStepFromMeta）
     emit(el, draft);
     if (lastInput && lastInput.el === el) lastInput.at = Date.now();
@@ -245,6 +248,17 @@ export function installRecorder(deps: RecorderDeps): () => void {
   on(document, 'compositionstart', () => { if (inputTimer) { clearTimeout(inputTimer); inputTimer = null; } }, true);
   on(document, 'compositionend', (ev) => { const el = (ev as CompositionEvent).target as Element | null; if (el) { scheduleCommit(el); } }, true);
   on(document, 'input', onInput, true);
+  // 每次聚焦输入控件开启新会话：同一会话内的多次输入合并为一个最终状态步骤
+  const onFocusIn = (ev: Event) => {
+    const el = ev.target as Element | null;
+    if (!el) return;
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    const isTextField = tag === 'textarea' || (tag === 'input' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'hidden'].includes(type)) || (el as HTMLElement).isContentEditable;
+    if (!isTextField) return;
+    if (!currentSession || currentSession.el !== el) currentSession = { el, id: ++inputSessionCounter };
+  };
+  on(document, 'focusin', onFocusIn, true);
   const onBlur = (rawEv: Event) => {
     const ev = rawEv as FocusEvent;
     const el = ev.target as Element | null;

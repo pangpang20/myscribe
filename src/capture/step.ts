@@ -44,7 +44,7 @@ export function buildStepFromMeta(args: {
       tag: meta.targetMeta.tag, role: meta.targetMeta.role, name: meta.targetMeta.name, rect: targetRect,
     } : undefined,
     meta: {
-      inputType: info?.inputType, redacted: redacted || undefined, keyCombo: draft.combo,
+      inputType: info?.inputType, inputSession: draft.inputSession, redacted: redacted || undefined, keyCombo: draft.combo,
       scrollDir: draft.scrollDir, toggled: isToggle ? (info!.checked === false ? 'off' : 'on') : undefined,
       captureLagMs: lagMs > 0 ? lagMs : undefined,
     },

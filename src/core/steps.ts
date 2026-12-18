@@ -1,31 +1,7 @@
 import type { Guide, Step } from './types';
 
-/**
- * 判断两个连续输入步骤是否应合并。
- * 目标：同一个输入框在短时间内的多次输入过程，只保留最后一个最终状态。
- */
-export function shouldMergeConsecutiveInput(
-  prev: Step,
-  next: Step,
-  now = Date.now(),
-  windowMs = 5000,
-): boolean {
-  if (prev.action !== 'input' || next.action !== 'input') return false;
-  if (!prev.target?.selector || !next.target?.selector) return false;
-  if (prev.target.selector !== next.target.selector) return false;
-  if ((prev.page?.url || '') !== (next.page?.url || '')) return false;
-  if (prev.note || next.note) return false;
-  // 输入过程合并只适用于“输入了内容”的连续步骤；清空 / 未输入内容必须保留独立步骤
-  if (prev.meta?.redacted !== next.meta?.redacted) return false;
-  const prevPlain = flattenText(prev.caption);
-  const nextPlain = flattenText(next.caption);
-  if (!prevPlain || !nextPlain) return false;
-  if (prevPlain.includes('清空') || prevPlain.includes('未输入内容') || nextPlain.includes('清空') || nextPlain.includes('未输入内容')) return false;
-  const t = next.createdAt || now;
-  return t >= prev.createdAt && t - prev.createdAt <= windowMs;
-}
-
-function flattenText(node: { blocks: unknown[] }): string {
+/** 步骤文案纯文本 */
+export function flattenText(node: { blocks: unknown[] }): string {
   let out = '';
   const walk = (spans: unknown[]): void => {
     for (const s of spans as { t?: string; v?: string; c?: unknown[] }[]) {
@@ -39,6 +15,46 @@ function flattenText(node: { blocks: unknown[] }): string {
     else if (Array.isArray(b.items)) for (const it of b.items) walk(it);
   }
   return out.trim();
+}
+
+/** 文案是否表示“清空 / 未输入内容” */
+export function isClearOrEmptyCaption(step: Step): boolean {
+  const t = flattenText(step.caption);
+  return t.includes('清空') || t.includes('未输入内容');
+}
+
+/**
+ * 判断两个连续输入步骤是否应合并。
+ *
+ * 合并规则（按输入会话分组）：
+ * 1. 两者都是输入动作，且指向同一个控件、同一页面；
+ * 2. 若有输入会话 id，则必须属于同一次 focus 会话；
+ *    没有会话 id 时退化为时间窗口判断；
+ * 3. 文案表示“清空 / 未输入内容”的步骤不参与合并，保证语义完整；
+ * 4. 脱敏属性必须一致，避免把密码与普通文本混在一起；
+ * 5. 手动加过备注的步骤不合并。
+ */
+export function shouldMergeConsecutiveInput(
+  prev: Step,
+  next: Step,
+  now = Date.now(),
+  windowMs = 5000,
+): boolean {
+  if (prev.action !== 'input' || next.action !== 'input') return false;
+  if (!prev.target?.selector || !next.target?.selector) return false;
+  if (prev.target.selector !== next.target.selector) return false;
+  if ((prev.page?.url || '') !== (next.page?.url || '')) return false;
+  if (prev.note || next.note) return false;
+  if (prev.meta?.redacted !== next.meta?.redacted) return false;
+  if (isClearOrEmptyCaption(prev) || isClearOrEmptyCaption(next)) return false;
+  const prevSession = prev.meta?.inputSession;
+  const nextSession = next.meta?.inputSession;
+  if (prevSession !== undefined && nextSession !== undefined) {
+    if (prevSession !== nextSession) return false;
+    return true; // 同一 focus 会话：只保留最终状态
+  }
+  const t = next.createdAt || now;
+  return t >= prev.createdAt && t - prev.createdAt <= windowMs;
 }
 
 /** 追加步骤：连续输入同一控件时替换最后一步（保留 id/createdAt，采用最新截图、文案和标注）。 */

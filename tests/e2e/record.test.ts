@@ -29,7 +29,10 @@ test('录制真实操作：点击/输入/密码/下拉/勾选/空值/脱敏/回�
     await site.fill('#password', 'P@ssw0rd-Secret!'); await site.locator('#password').blur(); await site.waitForTimeout(700);
     await site.selectOption('#city', '上海'); await site.waitForTimeout(650);
     await site.click('#enable'); await site.waitForTimeout(650);
-    await site.focus('#phone'); await site.keyboard.type('13812345678', { delay: 15 }); await site.waitForTimeout(700);
+    // 同一 focus 会话内的多次输入只保留最后一个状态
+    await site.focus('#phone');
+    await site.keyboard.type('138', { delay: 15 }); await site.waitForTimeout(120);
+    await site.keyboard.type('12345678', { delay: 15 }); await site.waitForTimeout(700);
     await site.fill('#phone', ''); await site.locator('#phone').blur(); await site.waitForTimeout(700);
     await site.keyboard.press('Enter'); await site.waitForTimeout(650);
     await site.click('#link-next'); await site.waitForTimeout(1300);
@@ -46,6 +49,8 @@ test('录制真实操作：点击/输入/密码/下拉/勾选/空值/脱敏/回�
     expect(texts.some((t) => t.includes('在「密码」中输入密码'))).toBe(true);
     expect(texts.some((t) => t.includes('在「城市」下拉框中选择「上海」'))).toBe(true);
     expect(texts.some((t) => t.includes('勾选「启用通知」'))).toBe(true);
+    // 同一输入框一次 focus 内的多次输入应只保留一个最终状态步骤
+    expect(texts.filter((t) => t.includes('在「手机号」中输入内容（已脱敏）')).length).toBe(1);
     // 手机号输入被脱敏：不出现原号码，步骤带 redacted + 截图自动 blur 标注
     expect(texts.some((t) => t.includes('13812345678'))).toBe(false);
     const phoneStep = g.steps.find((s) => s.meta?.redacted && captionText(s.caption).includes('手机号'))!;

@@ -27,6 +27,8 @@ export interface ActionDraft {
   value?: string;
   /** 输入框此前是否有已提交的非空内容（用于判断「清空」还是「未输入内容」） */
   hadPreviousValue?: boolean;
+  /** 输入会话 id：同一次聚焦（focus→blur/Enter）内的多次输入属于同一会话，只保留最终状态 */
+  inputSession?: number;
   /** 是否有内容（密码/脱敏字段不传 value 时用它表示是否输入过内容） */
   hasValue?: boolean;
   key?: string;

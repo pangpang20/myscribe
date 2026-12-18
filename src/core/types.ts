@@ -36,6 +36,8 @@ export interface StepTarget {
 
 export interface StepMeta {
   inputType?: string;
+  /** 输入会话 id：同一 focus 会话内的连续输入合并为最终状态 */
+  inputSession?: number;
   redacted?: boolean;
   keyCombo?: string;
   scrollDir?: 'up' | 'down' | 'top' | 'bottom';
