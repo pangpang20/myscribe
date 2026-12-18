@@ -14,6 +14,7 @@ export async function exportMarkdownZip(model: ExportModel): Promise<{ blob: Blo
     const fullPath = `images/step-${String(s.index).padStart(2, '0')}-full.${fullExt}`;
     if (s.image) zip.file(`${folderName}/${path}`, s.image.blob);
     if (s.fullImage) zip.file(`${folderName}/${fullPath}`, s.fullImage.blob);
+    if (s.vectorSvg) zip.file(`${folderName}/images/step-${String(s.index).padStart(2, '0')}-vector.svg`, s.vectorSvg);
     steps.push({ index: s.index, caption: s.caption, note: s.note, imagePath: s.image ? path : null, fullImagePath: s.fullImage ? fullPath : null, hasImage: !!s.image });
   }
   const { markdown } = renderMarkdown({

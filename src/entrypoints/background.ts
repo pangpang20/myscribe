@@ -72,17 +72,13 @@ async function injectIntoTab(tabId: number): Promise<void> {
   catch (e) { log('inject failed', tabId, String(e)); }
 }
 
-/** 截屏 dataURL → WebP Blob 存库（内容寻址去重） */
-async function storeScreenshot(dataUrl: string, quality: number): Promise<NonNullable<Step['image']>> {
-  const srcBlob = await (await fetch(dataUrl)).blob();
-  const bmp = await createImageBitmap(srcBlob);
+/** 截屏 dataURL → 原始 PNG Blob 存库（不二次有损压缩；完整图按浏览器实际可视区域像素输出） */
+async function storeScreenshot(dataUrl: string): Promise<NonNullable<Step['image']>> {
+  const png = await (await fetch(dataUrl)).blob();
+  const bmp = await createImageBitmap(png);
   try {
     const iw = bmp.width, ih = bmp.height;
-    const canvas = new OffscreenCanvas(iw, ih);
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(bmp, 0, 0);
-    const webp = await canvas.convertToBlob({ type: 'image/webp', quality });
-    const blobId = await putBlob(webp, { width: iw, height: ih });
+    const blobId = await putBlob(png, { width: iw, height: ih });
     return { blobId, width: iw, height: ih };
   } finally { bmp.close?.(); }
 }
@@ -111,7 +107,7 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
         try {
           const probe = await createImageBitmap(await (await fetch(dataUrl)).blob());
           bmpWidth = probe.width; bmpHeight = probe.height; probe.close?.();
-          image = await storeScreenshot(dataUrl, Math.min(0.95, Math.max(0.5, settings.screenshotQuality ?? 0.8)));
+          image = await storeScreenshot(dataUrl);
         } catch (e) { log('screenshot process failed', String(e)); }
       }
       const step = buildStepFromMeta({ draft: msg.draft, meta: msg, image, bmpWidth, bmpHeight, now: startedAt, lagMs: capturedAt - startedAt });

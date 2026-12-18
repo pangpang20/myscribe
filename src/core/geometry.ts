@@ -21,8 +21,9 @@ export function computeFocusRect(imgW: number, imgH: number, target: Rect, paddi
   const pad = Math.max(0, paddingPx);
   let x = target.x - pad, y = target.y - pad + target.h / 2 - (target.h + pad * 2) / 2;
   let w = target.w + pad * 2, h = target.h + pad * 2;
-  // 最小 480×300（但不大于图像），最大 92% 视口
-  const minW = Math.min(480, imgW), minH = Math.min(300, imgH);
+  // 最小聚焦区域按实际截图分辨率放大，避免小按钮裁剪后被拉伸发虚；最大 92% 视口
+  const minW = Math.min(Math.max(900, Math.round(imgW * 0.55)), imgW);
+  const minH = Math.min(Math.max(560, Math.round(imgH * 0.6)), imgH);
   if (w < minW) { x -= (minW - w) / 2; w = minW; }
   if (h < minH) { y -= (minH - h) / 2; h = minH; }
   const maxW = imgW * 0.92, maxH = imgH * 0.92;

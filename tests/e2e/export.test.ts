@@ -84,13 +84,13 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     expect(text).toContain('在「城市」下拉框中选择「北京」');
     expect(text).toContain('在「密码」中输入密码');
     expect(text).toContain('这里填写真实邮箱');
-    expect(text).toContain('data:image/webp;base64,');
+    expect(text).toContain('data:image/png;base64,');
     expect(text).toContain('查看完整截图');
     expect(text).not.toContain('<script');
     expect(text).not.toContain('TopSecret#2026');
     expect(text).not.toContain('<link');
     expect(text).not.toMatch(/src="http/);
-    expect((text.match(/data:image\/webp;base64,[A-Za-z0-9+/=]+/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect((text.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/g) ?? []).length).toBeGreaterThanOrEqual(4);
 
     // ---- Markdown (.zip) ----
     const md = await exportOnce(editor, 'Markdown');
@@ -99,18 +99,19 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     const mz = await JSZip.loadAsync(md.bytes);
     const names = Object.keys(mz.files);
     expect(names).toContain('账号创建与授权流程/README.md');
-    expect(names.filter((n) => n.startsWith('账号创建与授权流程/images/') && !n.endsWith('/')).length).toBe(8);
-    expect(names).toContain('账号创建与授权流程/images/step-01-focus.webp');
-    expect(names).toContain('账号创建与授权流程/images/step-01-full.webp');
+    expect(names.filter((n) => n.startsWith('账号创建与授权流程/images/') && !n.endsWith('/')).length).toBe(12);
+    expect(names).toContain('账号创建与授权流程/images/step-01-focus.png');
+    expect(names).toContain('账号创建与授权流程/images/step-01-full.png');
+    expect(names).toContain('账号创建与授权流程/images/step-01-vector.svg');
     const readme = await mz.file('账号创建与授权流程/README.md')!.async('string');
     expect(readme).toContain('# 账号创建与授权流程');
     expect(readme).toContain('### 1. 点击「新建用户」按钮');
-    expect(readme).toContain('![步骤 1 局部放大](images/step-01-focus.webp)');
-    expect(readme).toContain('![步骤 1 完整截图](images/step-01-full.webp)');
+    expect(readme).toContain('![步骤 1 局部放大](images/step-01-focus.png)');
+    expect(readme).toContain('![步骤 1 完整截图](images/step-01-full.png)');
     expect(readme).toContain('> 备注：这里填写真实邮箱');
     expect(readme).not.toContain('TopSecret#2026');
-    const img = await mz.file('账号创建与授权流程/images/step-01-focus.webp')!.async('uint8array');
-    expect(Buffer.from(img.slice(0, 4)).toString('latin1')).toBe('RIFF');
+    const img = await mz.file('账号创建与授权流程/images/step-01-focus.png')!.async('uint8array');
+    expect(Buffer.from(img.slice(0, 8)).toString('hex')).toBe('89504e470d0a1a0a');
 
     // ---- Word (.docx) ----
     const doc = await exportOnce(editor, 'Word');

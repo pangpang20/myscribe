@@ -237,7 +237,7 @@ PDF 生成瞬间，Chrome 顶部可能短暂显示“正在调试此浏览器”
 
 3. **各格式输出**
    - HTML / Word / PDF：主图展示局部放大图，下面提供“查看完整截图”。
-   - Markdown：每步输出 `step-XX-focus.webp` 和 `step-XX-full.webp`。
+   - Markdown：每步输出 `step-XX-focus.png`、`step-XX-full.png` 和 `step-XX-vector.svg`（矢量标注层）。
 
 实现方式是：**只保存一张原始截图**，点击圈和局部放大参数作为结构化数据保存，导出时从同一原图烘焙出局部图和完整图。这样避免 Chrome `captureVisibleTab` 每秒 2 次限制，也不会让存储体积翻倍。
 

@@ -9,6 +9,8 @@ export interface ExportStep {
   image: { blob: Blob; ext: 'webp' | 'png' | 'jpeg'; width: number; height: number } | null;
   /** 完整视口图（已烘焙标注/点击圈，不裁剪聚焦）；无截图为 null */
   fullImage: { blob: Blob; ext: 'webp' | 'png' | 'jpeg'; width: number; height: number } | null;
+  /** 矢量标注层（SVG 字符串）；无截图为 null */
+  vectorSvg: string | null;
   pageTitle: string;
   pageUrl: string;
   at: string;
@@ -34,6 +36,7 @@ export interface ExportModel {
 export interface ImageResolver {
   resolveStep(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{ blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null>;
   resolveStepFull?(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{ blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null>;
+  resolveVector?(step: Step, index: number, guide: Guide): string | null;
   resolveCover(guide: Guide): Promise<{ blob: Blob; ext: string } | null>;
 }
 
@@ -49,12 +52,14 @@ export async function buildExportModel(guide: Guide, opts: ExportOptions, resolv
     const s = guide.steps[i];
     const img = await resolver.resolveStep(s, i + 1, opts, guide);
     const full = resolver.resolveStepFull ? await resolver.resolveStepFull(s, i + 1, opts, guide) : null;
+    const vector = resolver.resolveVector ? resolver.resolveVector(s, i + 1, guide) : null;
     steps.push({
       index: i + 1,
       caption: s.caption,
       note: opts.includeNotes ? s.note : undefined,
       image: img ? { blob: img.blob, ext: img.ext, width: 0, height: 0 } : null,
       fullImage: full ? { blob: full.blob, ext: full.ext, width: 0, height: 0 } : null,
+      vectorSvg: vector,
       pageTitle: s.page?.title || '',
       pageUrl: s.page?.url || '',
       at: formatDate(s.createdAt),
