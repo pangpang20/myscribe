@@ -348,7 +348,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
 .caption { font-size: 16px; font-weight: 600; color: #111827; margin: 4px 0 10px; white-space: pre-wrap; word-break: break-word; }
 .cap-edit { font-size: 15px; font-weight: 600; margin: 4px 0 8px; }
 .figure { margin-top: 4px; }
-.canvas-wrap { position: relative; width: 100%; max-height: 560px; background: #f3f4f6; border-radius: 10px; overflow: hidden; border: 1px solid #e5e7eb; }
+.canvas-wrap { position: relative; width: 100%; max-height: 560px; background: #f3f4f6; overflow: hidden; }
 .canvas-wrap .shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .baking { position: absolute; left: 10px; top: 10px; background: rgba(17, 24, 39, .75); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 6px; }

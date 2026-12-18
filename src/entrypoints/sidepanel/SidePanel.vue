@@ -123,7 +123,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
 .shortcuts { margin-top: 8px; color: var(--ms-text-3); font-size: 11px; }
 .steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .steps li { display: grid; grid-template-columns: 18px 56px 1fr; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--ms-border); border-radius: 8px; font-size: 12px; }
-.steps .thumb { width: 56px; height: 36px; object-fit: cover; border-radius: 5px; border: 1px solid var(--ms-border); background: #f3f4f6; }
+.steps .thumb { width: 56px; height: 36px; object-fit: cover; background: #f3f4f6; }
 .steps .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--ms-text-3); font-size: 10px; }
 .steps .i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ms-accent); color: #fff; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .steps .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

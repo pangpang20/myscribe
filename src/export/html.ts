@@ -73,7 +73,7 @@ const CSS = `
 body{margin:0;font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;color:#1f2937;background:#f6f7fb;line-height:1.6}
 .page{max-width:920px;margin:0 auto;padding:32px 20px 60px}
 .hero{text-align:center;margin-bottom:28px;padding-bottom:20px;border-bottom:3px solid __ACCENT__}
-.cover{max-width:100%;max-height:420px;border-radius:14px;box-shadow:0 8px 30px rgba(15,23,42,.12);margin-bottom:18px}
+.cover{max-width:100%;max-height:420px;margin-bottom:18px}
 h1{font-size:32px;margin:8px 0;color:#111827}
 .desc{color:#4b5563;font-size:16px;white-space:pre-wrap}
 .meta{color:#6b7280;font-size:13px;margin-top:8px}
@@ -90,8 +90,8 @@ h1{font-size:32px;margin:8px 0;color:#111827}
 .cap ul,.cap ol{margin:4px 0;padding-left:22px}
 .cap code,.note code{background:#f3f4f6;border-radius:4px;padding:1px 5px;font-size:.92em}
 .cap a,.note a{color:__ACCENT__}
-.shot img{max-width:100%;height:auto;display:block;border-radius:10px;border:1px solid #e5e7eb;box-shadow:0 4px 14px rgba(15,23,42,.08)}
-.fullshot{margin-top:8px}.fullshot summary{cursor:pointer;color:__ACCENT__;font-size:13px}.fullshot img{max-width:100%;height:auto;display:block;border-radius:10px;border:1px solid #e5e7eb;margin-top:8px}
+.shot img{max-width:100%;height:auto;display:block}
+.fullshot{margin-top:8px}.fullshot summary{cursor:pointer;color:__ACCENT__;font-size:13px}.fullshot img{max-width:100%;height:auto;display:block;margin-top:8px}
 .note{margin-top:10px;padding:10px 12px;background:#fffbeb;border-left:4px solid #f59e0b;border-radius:6px;color:#78350f;font-size:14px;white-space:pre-wrap}
 .url{margin-top:6px;color:#9ca3af;font-size:12px;word-break:break-all}
 footer{text-align:center;color:#9ca3af;font-size:12px;margin-top:34px}
