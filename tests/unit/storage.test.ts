@@ -269,3 +269,20 @@ describe('settings', () => {
     expect(s.redact.idCard).toBe(true);
   });
 });
+
+describe('duplicateGuide 细节', () => {
+  it('副本重置收藏/删除态/版本序号，标注也生成新 id，图片引用共享', async () => {
+    const { duplicateGuide } = await import('@/storage/guides');
+    const g = await createGuide({ title: '原文' });
+    const st = step('a'.repeat(64));
+    st.annotations = [{ id: 'ann1', type: 'blur', rect: { x: 0, y: 0, w: 10, h: 10 }, strength: 2 }];
+    g.steps = [st]; g.favorite = true; g.deletedAt = null; g.versionSeq = 3;
+    (await import('@/storage/db')).getDB().guides.put(g);
+    const c = await duplicateGuide(g.id);
+    expect(c!.favorite).toBe(false);
+    expect(c!.deletedAt).toBeNull();
+    expect(c!.versionSeq).toBe(0);
+    expect(c!.steps[0].annotations[0].id).not.toBe('ann1');
+    expect(c!.steps[0].image!.blobId).toBe('a'.repeat(64));
+  });
+});

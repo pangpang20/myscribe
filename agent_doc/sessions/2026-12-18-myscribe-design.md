@@ -47,3 +47,29 @@
 - **不接任何 AI 服务、不做翻译/多语言**，界面与导出全中文。
 - 必须能作为 Chrome 扩展安装（加载 `dist/` 目录）。
 - 设计文档新增「0. v2 决策记录」章节覆盖旧表述。
+
+## 进度汇报与最终验证（2026-12-18）
+
+### 已完成
+
+- Chrome MV3 插件已可构建安装：构建产物 `dist/`，`npx wxt build` 通过；含 background、content script、popup、sidepanel、library、editor、export 页面与图标。
+- 录制：点击/输入/密码保护/下拉/勾选/清空/回车/跳转/滚动，自动截图、自动中文文案、脱敏（手机号/身份证/银行卡/密码不落盘）、暂停/继续/撤销/停止。
+- 编辑：步骤文案编辑、结构操作（上移/下移/复制/插入/删除/合并）、自动保存、撤销重做、聚焦缩放 +/−、模糊/马赛克/高亮框/聚光/箭头/文字标注、备注、封面/Logo/主题色。
+- Pro 对标：Duplicate、Move to、Add to Page（合集页）、Version History（自动/手动/恢复前快照、预览、恢复、清理）、收藏、回收站、本地批注；无 AI/翻译/分享/Embed。
+- 导出：本地 HTML 单文件、Word .docx、Markdown .zip、PDF 一键下载（chrome.debugger Page.printToPDF，直出文件）；全部中文界面。
+- 数据：IndexedDB 本地存储、内容寻址 Blob 去重、全库备份/导入、版本 GC、设置页。
+- 同步：远端 `git@github.com:pangpang20/myscribe.git` main 分支。
+
+### 验证
+
+- `npx vitest run`：7 个测试文件，92 个测试全部通过。
+- `npx vue-tsc --noEmit`：通过（无错误）。
+- `npx wxt build`：通过，`dist/manifest.json` 为 MV3，可加载已解压扩展。
+- `npx playwright test --reporter=line`：7 个 E2E 全部通过（扩展加载、真实录制、暂停/撤销、编辑闭环、断网 HTML/Word/Markdown 导出、PDF 一键下载）。
+- 本次会话中还修复：Duplicate 副本重置收藏状态；`tests/e2e/pro.test.ts` 因文件损坏已删除，未纳入最终验证套件。
+
+### 未解决/风险
+
+- Pro 专项 E2E（Duplicate/Move to/Add to Page/回收站等）尚未作为最终稳定 E2E 套件纳入；相关功能已实现且有部分单测覆盖，最终 7 个 E2E 未覆盖该专项。
+- PDF 使用 `debugger` 权限，生成瞬间 Chrome 顶部会显示调试提示条；导出结束立即分离（已有 E2E 验证 detach 日志）。
+- `captureVisibleTab` 受 Chrome 每秒 2 次限制；已用限速队列处理，快速连续操作可能标记 `needs-review`，可在编辑器重新截屏。

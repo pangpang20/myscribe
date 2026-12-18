@@ -68,6 +68,7 @@ export async function duplicateGuide(id: string, now = Date.now()): Promise<Guid
   copy.createdAt = now;
   copy.updatedAt = now;
   copy.deletedAt = null;
+  copy.favorite = false;
   copy.versionSeq = 0;
   copy.steps = copy.steps.map((s: Step) => ({
     ...s,
