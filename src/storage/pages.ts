@@ -31,7 +31,7 @@ export async function addGuideToPage(guideId: string, pageId?: string, newTitle?
   const cur = await getDB().pages.get(pageId);
   if (!cur) throw new Error('页面不存在');
   if (cur.guideIds.includes(guideId)) return { page: cur, created: false, duplicated: true };
-  const next = await updatePage(pageId, { guideIds: [...cur.guideIds, guideId] })!;
+  const next = (await updatePage(pageId, { guideIds: [...cur.guideIds, guideId] })) ?? cur;
   return { page: next, created: false, duplicated: false };
 }
 export async function removeGuideFromPage(pageId: string, guideId: string): Promise<GuidePage | undefined> {

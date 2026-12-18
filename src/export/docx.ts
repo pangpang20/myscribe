@@ -54,9 +54,9 @@ export function spansToRuns(spans: Span[], base: { size?: number; color?: string
 
 /** 文本节点行内 runs（首行保留在步骤标题中） */
 export function inlineSpansOf(n: TextNode): Span[] {
-  const first = n.blocks.find((b) => 'spans' in b || b.items.length);
-  if (!first) return [];
-  return 'spans' in first ? first.spans : first.items[0];
+  const first = n.blocks.find((b) => ('spans' in b ? b.spans.length > 0 : b.items.length > 0)) as Block | undefined;
+  if (!first || !('spans' in first) && !first.items[0]) return [];
+  return 'spans' in first ? first.spans : (first.items[0] ?? []);
 }
 
 export interface DocxImageInput { step: ExportStep; data: Uint8Array; ext: string; width: number; height: number }

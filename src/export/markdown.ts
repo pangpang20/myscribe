@@ -18,9 +18,8 @@ export function mdEscape(s: string): string {
   return s.replace(/([\`*_{}\[\]()#+\-.!|>~])/g, '\$1');
 }
 export function blockToMd(b: Block): string {
-  if (b.kind === 'p') return spansToMd(b.spans);
-  if (b.kind === 'h3') return '### ' + spansToMd(b.spans);
-  return b.items.map((it, i) => `${b.kind === 'ol' ? `${i + 1}.` : '-'} ${spansToMd(it)}`).join('\n');
+  if ('spans' in b) return b.kind === 'h3' ? '### ' + spansToMd(b.spans) : spansToMd(b.spans);
+  return b.items.map((it, i) => `${b.kind === 'ol' ? `${i + 1}.` : '-'} ${spansToMd(it)}`).join(String.fromCharCode(10));
 }
 export function textNodeToMd(n: TextNode): string { return n.blocks.map(blockToMd).join('\n\n'); }
 

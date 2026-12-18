@@ -25,8 +25,10 @@ export interface ActionDraft {
   info?: ElementInfo;
   /** 文本输入当前完整值（密码类为 undefined） */
   value?: string;
-  /** 文本输入：本次是否清空为空（旧值非空新值为空）；undo 恢复旧值时用于「恢复为…」 */
-  previousValue?: string | null;
+  /** 输入框此前是否有已提交的非空内容（用于判断「清空」还是「未输入内容」） */
+  hadPreviousValue?: boolean;
+  /** 是否有内容（密码/脱敏字段不传 value 时用它表示是否输入过内容） */
+  hasValue?: boolean;
   key?: string;
   combo?: string;
   scrollDir?: 'up' | 'down' | 'top' | 'bottom';
@@ -101,18 +103,23 @@ export function describeAction(d: ActionDraft): DescribeResult {
     }
     case 'input': {
       const label = name || (info?.inputType === 'password' ? '密码' : '输入框');
-      const val = d.value ?? '';
-      if (info?.inputType === 'password' || info?.redacted) {
-        const plain = val ? `在${q(label)}中输入密码` : `清空${q(label)}`;
+      const isPassword = info?.inputType === 'password';
+      const hasValue = d.hasValue ?? (d.value !== undefined && d.value !== '');
+      if (isPassword) {
+        const plain = hasValue ? `在${q(label)}中输入密码` : (d.hadPreviousValue ? `清空${q(label)}` : `在${q(label)}中未输入内容`);
         return { caption: p(plain), plain, confidence: 'high', action: 'input', redacted: true };
       }
+      if (info?.redacted) {
+        const plain = hasValue ? `在${q(label)}中输入内容（已脱敏）` : (d.hadPreviousValue ? `清空${q(label)}` : `在${q(label)}中未输入内容`);
+        return { caption: p(plain), plain, confidence: 'high', action: 'input', redacted: true };
+      }
+      const val = d.value ?? '';
       if (val === '') {
-        const plain = d.previousValue ? `清空${q(label)}` : `在${q(label)}中未输入内容`;
+        const plain = d.hadPreviousValue ? `清空${q(label)}` : `在${q(label)}中未输入内容`;
         return { caption: p(plain), plain, confidence: 'high', action: 'input' };
       }
       const shown = val.length > 60 ? val.slice(0, 60) + '…' : val;
       const plain = `在${q(label)}中输入${q(shown)}`;
-  
       return { caption: p(plain), plain, confidence: 'high', action: 'input' };
     }
     case 'select': {

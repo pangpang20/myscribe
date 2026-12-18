@@ -19,8 +19,7 @@ export function spansToHtml(spans: Span[]): string {
   return out;
 }
 export function blockToHtml(b: Block): string {
-  if (b.kind === 'p') return `<p>${spansToHtml(b.spans)}</p>`;
-  if (b.kind === 'h3') return `<h3>${spansToHtml(b.spans)}</h3>`;
+  if ('spans' in b) return b.kind === 'h3' ? `<h3>${spansToHtml(b.spans)}</h3>` : `<p>${spansToHtml(b.spans)}</p>`;
   return `<${b.kind}>` + b.items.map((it) => `<li>${spansToHtml(it)}</li>`).join('') + `</${b.kind}>`;
 }
 export function textNodeToHtml(n: TextNode): string { return n.blocks.map(blockToHtml).join(''); }

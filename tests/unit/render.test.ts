@@ -133,7 +133,7 @@ describe('bakeStepImage 与假加载器/画布工厂', () => {
     const ctx = { drawImage, fillRect: vi.fn(), fillStyle: '', imageSmoothingEnabled: false, imageSmoothingQuality: '', save: vi.fn(), restore: vi.fn() };
     const res = await bakeStepImage(new Blob(['raw']), 1000, 800, { crop: { x: 100, y: 100, w: 400, h: 200 }, zoomLevel: 2 }, [], { mime: 'image/webp', quality: 0.9, maxEdge: 0 }, {
       load: async () => ({ source: source as never, width: 1000, height: 800, close }),
-      createCanvas: () => ({ canvas: {}, ctx: ctx as never, toBlob }),
+      createCanvas: () => ({ canvas: {} as never, ctx: ctx as never, toBlob }),
     });
     expect(res.width).toBe(200); expect(res.height).toBe(100);
     expect(drawImage).toHaveBeenCalledWith(source, 200, 150, 200, 100, 0, 0, 200, 100);
@@ -145,7 +145,7 @@ describe('bakeStepImage 与假加载器/画布工厂', () => {
     const fillRect = vi.fn();
     const res = await bakeStepImage(new Blob(['raw']), 100, 100, { crop: { x: 0, y: 0, w: 100, h: 100 }, zoomLevel: 1 }, [], { mime: 'image/jpeg', quality: 0.8 }, {
       load: async () => ({ source: {} as never, width: 100, height: 100 }),
-      createCanvas: () => ({ canvas: {}, ctx: { fillRect, drawImage: vi.fn(), fillStyle: '', imageSmoothingEnabled: false, imageSmoothingQuality: '', save: vi.fn(), restore: vi.fn() } as never, toBlob: async () => new Blob(['x'], { type: 'image/jpeg' }) }),
+      createCanvas: () => ({ canvas: {} as never, ctx: { fillRect, drawImage: vi.fn(), fillStyle: '', imageSmoothingEnabled: false, imageSmoothingQuality: '', save: vi.fn(), restore: vi.fn() } as never, toBlob: async () => new Blob(['x'], { type: 'image/jpeg' }) }),
     });
     expect(fillRect).toHaveBeenCalledWith(0, 0, 100, 100);
     expect(res.mime).toBe('image/jpeg');

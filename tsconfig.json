@@ -2,6 +2,9 @@
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "types": ["chrome", "vitest/globals"],
@@ -10,6 +13,6 @@
       "~/*": ["./src/*"]
     }
   },
-  "include": ["entrypoints", "src", "tests", "wxt.config.ts", ".wxt/wxt.d.ts"],
+  "include": ["src", "tests", "wxt.config.ts", ".wxt/wxt.d.ts"],
   "exclude": ["node_modules", "dist", ".output"]
 }

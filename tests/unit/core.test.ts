@@ -91,15 +91,17 @@ describe('describeAction 文案规则引擎', () => {
   });
   it('文本框输入 / 清空 / 未输入 / 密码脱敏', () => {
     expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '用户名' }, value: '张三' })).toBe('在「用户名」中输入「张三」');
-    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '用户名' }, value: '', previousValue: '张三' })).toBe('清空「用户名」');
+    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '用户名' }, value: '', hadPreviousValue: true })).toBe('清空「用户名」');
     expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '用户名' }, value: '' })).toBe('在「用户名」中未输入内容');
     const pw = describeAction({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '密码', inputType: 'password' }, value: 'secret' });
     expect(pw.plain).toBe('在「密码」中输入密码');
     expect(pw.redacted).toBe(true);
     expect(JSON.stringify(pw)).not.toContain('secret');
-    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', inputType: 'password', name: '密码' }, value: '' })).toBe('清空「密码」');
+    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', inputType: 'password', name: '密码' }, hasValue: false, hadPreviousValue: true })).toBe('清空「密码」');
+    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', inputType: 'password', name: '密码' }, hasValue: true })).toBe('在「密码」中输入密码');
     expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '备注' }, value: 'y'.repeat(100) })).toBe('在「备注」中输入「' + 'y'.repeat(60) + '…」');
-    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '验证码', redacted: true }, value: '123456' })).toBe('在「验证码」中输入密码');
+    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '手机号', redacted: true }, value: '••••••' })).toBe('在「手机号」中输入内容（已脱敏）');
+    expect(plain({ kind: 'input', info: { kind: 'textbox', tag: 'input', name: '手机号', redacted: true }, value: '', hadPreviousValue: true })).toBe('清空「手机号」');
   });
   it('下拉选择', () => {
     expect(plain({ kind: 'select', info: { kind: 'combobox', tag: 'select', name: '城市', selectedText: '杭州' } })).toBe('在「城市」下拉框中选择「杭州」');

@@ -5,6 +5,7 @@ export default defineConfig({
   // 构建产物直接落在 dist/，整目录即为可「加载已解压的扩展程序」安装的扩展
   outDir: 'dist',
   outDirTemplate: '',
+  srcDir: 'src',
   manifest: {
     name: 'MyScribe 本地操作指南',
     short_name: 'MyScribe',
