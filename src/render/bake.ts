@@ -162,10 +162,10 @@ export function applyAnnotations(
     } else if (a.type === 'arrow') {
       const p1 = { x: (a.from.x - view.x) * scale, y: (a.from.y - view.y) * scale };
       const p2 = { x: (a.to.x - view.x) * scale, y: (a.to.y - view.y) * scale };
-      drawArrow(ctx, p1, p2, a.color || '#ff3b30', Math.max(2, 3 * Math.max(0.5, scale)));
+      drawArrow(ctx, p1, p2, a.color || '#ff3b30', Math.max(2, (a.strokeWidth || 3) * Math.max(0.5, scale)), a.shape || 'arrow');
     } else if (a.type === 'text') {
       const at = { x: (a.at.x - view.x) * scale, y: (a.at.y - view.y) * scale };
-      drawTextLabel(ctx, a.text, at, a.color || '#ffffff', a.bg || '#111827', Math.max(12, a.fontSize * Math.max(0.5, scale)));
+      drawTextLabel(ctx, a.text, at, a.color || '#ffffff', a.bg || '#111827', Math.max(12, a.fontSize * Math.max(0.5, scale)), a.fontFamily, a.fontWeight === 'bold' ? 700 : 500, a.align);
     } else if (a.type === 'click') {
       const at = { x: (a.at.x - view.x) * scale, y: (a.at.y - view.y) * scale };
       drawClickCircle(ctx, at, a.radius * Math.max(0.5, scale), a.color || '#ff3b30');

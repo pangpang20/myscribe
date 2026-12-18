@@ -19,10 +19,12 @@ export type Annotation =
   | { id: ID; type: 'mosaic'; rect: Rect; cell: 8 | 16 | 24 }
   | { id: ID; type: 'rect'; rect: Rect; color: string; width: number }
   | { id: ID; type: 'spotlight'; rect: Rect; opacity: number }
-  | { id: ID; type: 'arrow'; from: Pt; to: Pt; color: string }
-  | { id: ID; type: 'text'; at: Pt; text: string; color: string; fontSize: number; bg?: string }
+  | { id: ID; type: 'arrow'; from: Pt; to: Pt; color: string; shape?: ArrowShape; strokeWidth?: number }
+  | { id: ID; type: 'text'; at: Pt; text: string; color: string; fontSize: number; bg?: string; fontFamily?: string; fontWeight?: 'normal' | 'bold'; align?: 'left' | 'center' }
   | { id: ID; type: 'click'; at: Pt; radius: number; color: string };
 export type AnnotationType = Annotation['type'];
+/** 箭头形状：arrow=尖头，dot=圆点，square=方块，none=纯线 */
+export type ArrowShape = 'arrow' | 'dot' | 'square' | 'none';
 
 export interface StepTarget {
   selector: string;

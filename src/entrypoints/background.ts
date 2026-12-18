@@ -9,13 +9,15 @@ import { createVersion, pruneVersions } from '@/storage/versions';
 import { getSettings } from '@/storage/settings';
 import { buildStepFromMeta } from '@/capture/step';
 import { appendOrMergeStep } from '@/core/steps';
+import { computeFocusRect } from '@/core/geometry';
 import { newId } from '@/core/ids';
 import { textNodeToPlain } from '@/core/text';
-import type { RecordingSession, Step } from '@/core/types';
+import type { Guide, RecordingSession, Step } from '@/core/types';
 import { createRateLimiter } from '@/capture/queue';
 import { CONTENT_SCRIPT_ID, isExtensionPage, type ActionMessage, type BgRequest, type BgResponse, type SessionPush, type StatePush, type ToastPush } from '@/capture/protocol';
 
 const SESSION_KEY = 'myscribe.session';
+const ARM_KEY = 'myscribe.armReplace';
 const log = (...a: unknown[]) => console.log('[myscribe]', ...a);
 
 async function getSession(): Promise<RecordingSession | null> {
@@ -253,6 +255,67 @@ async function handleMessage(msg: BgRequest | ActionMessage, sender: chrome.runt
       return { ok: true };
     }
     case 'MYS:OPEN_LIBRARY': await chrome.tabs.create({ url: chrome.runtime.getURL('library.html') }); return { ok: true };
+    case 'MYS:ARM_REPLACE': {
+      const m = msg as { guideId: string; index: number };
+      const g = await getGuide(m.guideId);
+      const step = g?.steps[m.index];
+      const url = step?.page?.url;
+      if (!g || !step || !url) return { ok: false, error: '该步骤没有记录原页面地址' };
+      const tab = await chrome.tabs.create({ url, active: true });
+      // 武装：侧边栏出现「替换第 N 步截图」按钮
+      // 注意：抓图要用 windowId（captureVisibleTab 只能截当前窗口），tabId 仅用于定位页面
+      let windowId: number | undefined;
+      try { if (tab?.id !== undefined) windowId = (await chrome.tabs.get(tab.id)).windowId; } catch { windowId = undefined; }
+      const armed = { guideId: m.guideId, index: m.index, tabId: tab?.id, windowId, at: Date.now() };
+      await chrome.storage.local.set({ [ARM_KEY]: armed });
+      await broadcastState();
+      return { ok: true };
+    }
+    case 'MYS:REPLACE_STEP_SCREENSHOT': {
+      const m = msg as { guideId: string; index: number; tabId?: number };
+      const r = await chrome.storage.session.get(ARM_KEY);
+      const armed = r[ARM_KEY] as { guideId: string; index: number; tabId?: number; windowId?: number } | undefined;
+      const guideId = m.guideId || armed?.guideId;
+      const index = typeof m.index === 'number' ? m.index : armed?.index;
+      if (!guideId || typeof index !== 'number') return { ok: false, error: '没有待替换的步骤' };
+      try {
+        // 定位目标标签页（优先用 ARM 记录的 tabId，其次当前活动标签）
+        let tabId = m.tabId ?? armed?.tabId;
+        let windowId = armed?.windowId;
+        if (tabId !== undefined) {
+          try { const t = await chrome.tabs.get(tabId); windowId = t.windowId; } catch { tabId = undefined; }
+        }
+        if (tabId === undefined) {
+          const active = (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+          tabId = active?.id; windowId = active?.windowId;
+        }
+        if (tabId === undefined || windowId === undefined) return { ok: false, error: '找不到目标标签页' };
+        // captureVisibleTab 按窗口抓取：先激活目标窗口与标签页，确保截到的是用户复现后的画面
+        try {
+          await chrome.windows.update(windowId, { focused: true });
+          await chrome.tabs.update(tabId, { active: true });
+          await new Promise((r) => setTimeout(r, 300));
+        } catch { /* 激活失败则继续尝试截图 */ }
+        const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
+        const img = await storeScreenshot(dataUrl);
+        const g = await getGuide(guideId);
+        if (!g) return { ok: false, error: '指南不存在' };
+        const target = g.steps[index];
+        if (!target) return { ok: false, error: '步骤不存在' };
+        const next: Guide = { ...g, steps: [...g.steps] };
+        next.steps[index] = { ...target, image: img };
+        // 重新计算聚焦框（保留 target 时按原目标框计算）
+        if (target.target && img) {
+          const focus = computeFocusRect(img.width, img.height, target.target.rect, Math.round(img.width * 0.11));
+          next.steps[index] = { ...next.steps[index], view: { crop: focus, zoomLevel: 1 } };
+        }
+        await putGuide(next);
+        await chrome.storage.local.remove(ARM_KEY);
+        await broadcastState();
+        log('replaced step screenshot', guideId, index);
+        return { ok: true };
+      } catch (e) { log('replace screenshot failed', String(e)); return { ok: false, error: String(e) }; }
+    }
     case 'MYS:PDF_EXPORT': return await handlePdfExport(msg as unknown as { tabId: number; fileName?: string });
     case 'MYS:PRINT_TO_PDF': return await handlePrintToPdf(msg as unknown as { tabId?: number; guideId?: string; fileName?: string });
     default: return undefined;

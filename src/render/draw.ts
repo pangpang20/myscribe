@@ -48,7 +48,7 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
-export function drawArrow(ctx: Ctx2D, p1: Pt, p2: Pt, color: string, width: number): void {
+export function drawArrow(ctx: Ctx2D, p1: Pt, p2: Pt, color: string, width: number, shape: 'arrow' | 'dot' | 'square' | 'none' = 'arrow'): void {
   const head = Math.max(width * 4, 12);
   const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
   ctx.save();
@@ -56,28 +56,44 @@ export function drawArrow(ctx: Ctx2D, p1: Pt, p2: Pt, color: string, width: numb
   ctx.beginPath(); ctx.moveTo(p1.x, p1.y);
   ctx.lineTo(p2.x - Math.cos(ang) * head * 0.8, p2.y - Math.sin(ang) * head * 0.8);
   ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(p2.x, p2.y);
-  ctx.lineTo(p2.x - Math.cos(ang - 0.42) * head, p2.y - Math.sin(ang - 0.42) * head);
-  ctx.lineTo(p2.x - Math.cos(ang + 0.42) * head, p2.y - Math.sin(ang + 0.42) * head);
-  ctx.closePath(); ctx.fill();
+  if (shape === 'dot') {
+    ctx.beginPath(); ctx.arc(p2.x, p2.y, Math.max(3, width * 1.8), 0, Math.PI * 2); ctx.fill();
+  } else if (shape === 'square') {
+    const sq = Math.max(6, head * 0.7);
+    ctx.save();
+    ctx.translate(p2.x, p2.y); ctx.rotate(ang);
+    ctx.fillRect(-sq / 2, -sq / 2, sq, sq);
+    ctx.restore();
+  } else if (shape === 'arrow') {
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p2.x - Math.cos(ang - 0.42) * head, p2.y - Math.sin(ang - 0.42) * head);
+    ctx.lineTo(p2.x - Math.cos(ang + 0.42) * head, p2.y - Math.sin(ang + 0.42) * head);
+    ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
 }
 
-export function drawTextLabel(ctx: Ctx2D, text: string, at: Pt, color: string, bg: string, fontSize: number): void {
+export function drawTextLabel(
+  ctx: Ctx2D, text: string, at: Pt, color: string, bg: string, fontSize: number,
+  fontFamily?: string, fontWeight: number = 600, align: 'left' | 'center' = 'left',
+): void {
   ctx.save();
-  const font = `600 ${fontSize}px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif`;
+  const family = fontFamily ? `"${fontFamily}", "PingFang SC", system-ui, sans-serif` : '"Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+  const font = `${fontWeight} ${fontSize}px ${family}`;
   ctx.font = font;
-  const lines = String(text).split('\n').slice(0, 6);
+  const lines = String(text).split(String.fromCharCode(10)).slice(0, 6);
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + fontSize * 0.9;
   const lh = fontSize * 1.35;
   const h = lines.length * lh + fontSize * 0.35;
+  const offsetX = align === 'center' ? -w / 2 : 0;
   ctx.fillStyle = bg;
-  roundRectPath(ctx, at.x, at.y, w, h, fontSize * 0.3);
+  roundRectPath(ctx, at.x + offsetX, at.y, w, h, fontSize * 0.3);
   ctx.fill();
   ctx.fillStyle = color;
   ctx.textBaseline = 'top';
-  lines.forEach((l, i) => ctx.fillText(l, at.x + fontSize * 0.45, at.y + fontSize * 0.22 + i * lh));
+  ctx.textAlign = align === 'center' ? 'center' : 'left';
+  lines.forEach((l, i) => ctx.fillText(l, align === 'center' ? at.x : at.x + fontSize * 0.45, at.y + fontSize * 0.22 + i * lh));
   ctx.restore();
 }
 

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 // @ts-ignore 纯 JS 夹具
 import { startFixture } from '../fixtures/site.mjs';
+const log = (...a: unknown[]) => process.stdout.write('DBG ' + a.map(String).join(' ') + String.fromCharCode(10));
 import { launchWithExtension, cleanup, openExtPage, readGuides, captionText, type Ext } from './helpers';
 
 let fixture: { url: string; close: () => Promise<void> };
@@ -86,6 +87,87 @@ test('编辑器：改标题/文案、缩放、加标注、撤销重做、自动�
     await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(4);
     await editor.keyboard.press('Control+Shift+z');
     await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
+  } finally { await cleanup(ext); }
+});
+
+test('编辑器：文字标注可选中/可拖拽/改字体颜色，箭头有头部且可选形状', async () => {
+  const ext: Ext = await launchWithExtension();
+  try {
+    const { editor, guideId } = await recordQuick(ext);
+    const cards = editor.locator('.step-card');
+    const svg = cards.nth(0).locator('svg.overlay');
+    const box = (await svg.boundingBox())!;
+    // 先选中步骤，工具栏才会出现
+    await cards.nth(0).locator('.num').click();
+    await expect(editor.locator('.tools .tool')).toHaveCount(8);
+    // 第 1 步自带一个自动点击圈，基线为 1
+    await expect(cards.nth(0).locator('.ann-chip')).toHaveCount(1);
+    // 文字标注：点击后保持选中（不会被清空）
+    await editor.locator('.tool', { hasText: '文字' }).click();
+    await editor.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+    await expect(cards.nth(0).locator('.ann-chip')).toHaveCount(2);
+    await expect(cards.nth(0).locator('.ann-chip.on')).toHaveCount(1);
+    // 属性面板出现字体/粗细等可调项
+    await expect(editor.locator('.ann-props')).toContainText('字体');
+    await expect(editor.locator('.ann-props')).toContainText('粗体');
+    // 选中后出现拖拽手柄
+    await expect(cards.nth(0).locator('circle.text-handle')).toHaveCount(1);
+    // 改文字内容与颜色
+    await editor.locator('.ann-props input.ms-input.grow').fill('重点：这里要注意');
+    await editor.locator('.ann-props input.ms-color').first().evaluate((el: HTMLInputElement) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await editor.waitForTimeout(1300);
+    const g = (await readGuides(editor)).find((x) => x.id === guideId)!;
+    const textAnn = g.steps[0].annotations.find((a: any) => a.type === 'text')!;
+    expect(textAnn.text).toBe('重点：这里要注意');
+    expect(textAnn.color).toBe('#ff0000');
+    // 箭头：绘制后渲染箭头头部（path），并可切换形状
+    await editor.locator('.tool', { hasText: '箭头' }).click();
+    await editor.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.7);
+    await editor.mouse.down();
+    await editor.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.8, { steps: 6 });
+    await editor.mouse.up();
+    await expect(cards.nth(0).locator('g[data-arrow-shape] path')).toHaveCount(1);
+    await expect(editor.locator('.ann-props')).toContainText('箭头');
+    // 切换为纯线（无头）
+    await editor.locator('.ann-props select').last().selectOption('none');
+    await expect(cards.nth(0).locator('g[data-arrow-shape="none"] path')).toHaveCount(0);
+    await editor.waitForTimeout(1300);
+    const g2 = (await readGuides(editor)).find((x) => x.id === guideId)!;
+    const arrowAnn = g2.steps[0].annotations.find((a: any) => a.type === 'arrow')!;
+    expect(arrowAnn.shape).toBe('none');
+  } finally { await cleanup(ext); }
+});
+
+test('编辑器：重新截取当前步骤——打开原页面并在侧边栏替换截图', async () => {
+  const ext: Ext = await launchWithExtension();
+  try {
+    const { editor, guideId } = await recordQuick(ext);
+    const cards = editor.locator('.step-card');
+    await expect(cards).toHaveCount(3);
+    const before = (await readGuides(editor)).find((x) => x.id === guideId)!.steps[0].image!.blobId;
+    // 点击第 1 步的「重新截取」按钮
+    await cards.nth(0).locator('button[title^="重新截取"]').click();
+    // 应打开原页面标签
+    await expect.poll(() => ext.ctx.pages().filter((p) => !p.url().includes('chrome-extension://') && !p.url().startsWith('about:')).length, { timeout: 15000 }).toBeGreaterThan(0);
+    const pageTab = ext.ctx.pages().find((p) => !p.url().includes('chrome-extension://') && !p.url().startsWith('about:'))!;
+    await pageTab.bringToFront();
+    await pageTab.waitForTimeout(800);
+    // 侧边栏出现替换按钮
+    const control = await openExtPage(ext, 'sidepanel.html');
+    await expect.poll(async () => control.locator('.armed').count(), { timeout: 15000 }).toBeGreaterThan(0);
+    await expect(control.locator('.armed')).toBeVisible();
+    await expect(control.locator('.armed-t')).toContainText('第 1 步');
+    await control.locator('button', { hasText: '替换第 1 步截图' }).click();
+    // 替换后截图应更新（画面变化时 blobId 变化；画面完全相同时内容寻址会复用同一 id，因此同时校验替换动作已执行）
+    // 替换完成后后台会清除「待替换」标记
+    await expect.poll(async () => control.evaluate(async () => (await chrome.storage.local.get('myscribe.armReplace'))['myscribe.armReplace'] ?? null), { timeout: 15000 }).toBeNull();
+    const after = (await readGuides(editor)).find((x) => x.id === guideId)!.steps[0].image!;
+    expect(after.width).toBeGreaterThan(0);
+    expect(after.height).toBeGreaterThan(0);
+    // 替换后步骤数量不变，编辑器仍可正常编辑
+    await editor.bringToFront();
+    await expect(editor.locator('.step-card')).toHaveCount(3);
+    await expect(editor.locator('.save-state')).toContainText('已保存');
   } finally { await cleanup(ext); }
 });
 

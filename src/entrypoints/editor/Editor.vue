@@ -10,6 +10,7 @@ import Modal from '@/ui/Modal.vue';
 import { textNodeToPlain } from '@/core/text';
 import type { TextNode } from '@/core/types';
 import { sanitizeFileName } from '@/export/model';
+import { post } from '@/ui/api';
 import { DEFAULT_EXPORT_OPTIONS, type AnnotationType, type Guide, type Version } from '@/core/types';
 
 const params = new URLSearchParams(location.search);
@@ -210,11 +211,17 @@ function onDelete(i: number) {
   if (!confirm('删除此步骤？可用 Ctrl+Z 撤销。')) return;
   ed.value?.deleteStep(i); if (selectedIndex.value >= (guide.value?.steps.length ?? 0)) selectedIndex.value = -1;
 }
+async function onRecapture(i: number) {
+  if (!guide.value) return;
+  const r = await post({ type: 'MYS:ARM_REPLACE', guideId: guide.value.id, index: i });
+  if (r.ok) flash('已打开原页面：在侧边栏点「替换第 ' + (i + 1) + ' 步截图」完成替换');
+  else flash('无法重新截图：' + (r.error ?? '未知错误'));
+}
 async function onReplaceImage(i: number, file: File) {
   try { await ed.value?.replaceStepImage(i, file); flash('图片已替换'); } catch (e) { flash('替换失败：' + String(e)); }
 }
 function onMove(i: number, d: -1 | 1) { ed.value?.moveStep(i, d); selectedIndex.value = i + d; }
-function selectStep(i: number) { selectedIndex.value = i; selectedAnnId.value = null; }
+function selectStep(i: number) { selectedIndex.value = i; }
 
 /* ---------- 拖拽排序 ---------- */
 const dragFrom = ref<number | null>(null);
@@ -264,7 +271,7 @@ function ensureUnused() { void editingIndex; }
 
 </script>
 <template>
-  <div class="editor-page" @click="selectedAnnId = null">
+  <div class="editor-page" @click.self="selectedAnnId = null">
     <div v-if="loadError" class="err-box ms-card"><h2>无法打开指南</h2><p>{{ loadError }}</p><button class="ms-btn" @click="backToLibrary">返回指南库</button></div>
     <template v-else-if="ed && guide">
       <header class="topbar">
@@ -345,7 +352,7 @@ function ensureUnused() { void editingIndex; }
             :tool="activeTool" :selected-annotation="selectedAnnId" @update:tool="activeTool = $event" @update:selected-annotation="selectedAnnId = $event"
             @select="selectStep(i)" @update-caption="onCaption(i, $event)" @update-view="onView(i, $event)" @update-annotations="onAnns(i, $event)"
             @select-annotation="onAnnSelect" @delete="onDelete(i)" @move="(d: -1 | 1) => onMove(i, d)" @duplicate="ed.duplicateStep(i)" @insert-after="selectedIndex = ed.addStep(i)"
-            @remove-next="ed.mergeNext(i)" @replace-image="onReplaceImage(i, $event)" />
+            @remove-next="ed.mergeNext(i)" @replace-image="onReplaceImage(i, $event)" @recapture="onRecapture(i)" />
           </div>
           <div v-if="!guide.steps.length" class="empty-steps ms-card">
             <p>还没有步骤。可以回到网页用「开始录制」录一遍操作，或手动添加步骤：</p>

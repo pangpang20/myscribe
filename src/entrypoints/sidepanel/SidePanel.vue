@@ -14,12 +14,17 @@ let thumbUrls: string[] = [];
 const recent = ref<Guide[]>([]);
 const note = ref('');
 const noteErr = ref(false);
+const armed = ref<{ guideId: string; index: number } | null>(null);
 let timer: ReturnType<typeof setInterval> | null = null;
 let msgTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function refresh() {
   const r = await post({ type: 'MYS:STATE?' });
   session.value = (r.session as RecordingSession | null) ?? null;
+  try {
+    const a = await chrome.storage.local.get('myscribe.armReplace');
+    armed.value = (a['myscribe.armReplace'] as { guideId: string; index: number } | undefined) ?? null;
+  } catch { armed.value = null; }
   if (session.value?.active) {
     const g = await getGuide(session.value.guideId);
     steps.value = g?.steps ?? [];
@@ -53,6 +58,12 @@ async function start() { await post({ type: 'MYS:START' }); note.value = ''; awa
 async function pause(p: boolean) { await post({ type: p ? 'MYS:PAUSE' : 'MYS:RESUME' }); await refresh(); }
 async function undo() { const r = await post({ type: 'MYS:UNDO' }); if (!r.ok) { noteErr.value = true; note.value = '没有可撤销的步骤'; setTimeout(() => { noteErr.value = false; }, 1500); } await refresh(); }
 async function stop(openEditor: boolean) { await post({ type: 'MYS:STOP', openEditor }); await refresh(); }
+async function replaceNow() {
+  if (!armed.value) return;
+  const r = await post({ type: 'MYS:REPLACE_STEP_SCREENSHOT', guideId: armed.value.guideId, index: armed.value.index });
+  if (r.ok) { noteErr.value = false; note.value = '已替换该步骤截图'; armed.value = null; await refresh(); }
+  else { noteErr.value = true; note.value = '替换失败：' + (r.error ?? '未知错误'); }
+}
 function onMsg(m: { type?: string; lastStep?: { index: number; caption: string }; error?: string }) {
   if (!m || typeof m !== 'object') return;
   if (m.type === 'MYS:STATE') { void refresh(); if (m.lastStep) { noteErr.value = false; note.value = `已记录第 ${m.lastStep.index} 步：${m.lastStep.caption}`; } if (m.error) { noteErr.value = true; note.value = m.error; } if (msgTimer) clearTimeout(msgTimer); msgTimer = setTimeout(() => { note.value = ''; }, 4000); }
@@ -95,7 +106,13 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
       </ol>
     </section>
 
-    <section v-else class="idle">
+    <div v-if="armed" class="armed">
+      <div class="armed-t">待替换：第 {{ armed.index + 1 }} 步</div>
+      <p class="armed-h">请在网页上复现到当时的样子，然后点击下面按钮抓取当前画面。</p>
+      <button class="ms-btn primary" @click="replaceNow">⟳ 替换第 {{ armed.index + 1 }} 步截图</button>
+    </div>
+
+    <section v-if="!session?.active" class="idle">
       <p class="hint">点击开始后在当前网页上正常操作。录制期间本控制台位于侧边栏，不会出现在截图里。</p>
       <button class="ms-btn rec big" @click="start">● 开始录制</button>
       <div class="recent" v-if="recent.length">
@@ -121,6 +138,10 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
 .msg.err { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
 .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .shortcuts { margin-top: 8px; color: var(--ms-text-3); font-size: 11px; }
+.armed { margin-top: 10px; padding: 10px 12px; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; }
+.armed-t { font-weight: 700; color: #1d4ed8; }
+.armed-h { font-size: 12px; color: #475569; margin: 4px 0 8px; }
+.armed .ms-btn { width: 100%; }
 .steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .steps li { display: grid; grid-template-columns: 18px 56px 1fr; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--ms-border); border-radius: 8px; font-size: 12px; }
 .steps .thumb { width: 56px; height: 36px; object-fit: cover; background: #f3f4f6; }

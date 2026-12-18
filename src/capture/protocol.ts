@@ -33,7 +33,11 @@ export type BgRequest =
   | { type: 'MYS:UNDO' } | { type: 'MYS:STATE?' }
   | { type: 'MYS:SET_ARMED_REPLACE'; index: number | null }
   | { type: 'MYS:OPEN_EDITOR'; guideId?: string }
-  | { type: 'MYS:OPEN_LIBRARY' };
+  | { type: 'MYS:OPEN_LIBRARY' }
+  /** 打开某一步骤的原页面，等待用户复现后重新截图替换 */
+  | { type: 'MYS:ARM_REPLACE'; guideId: string; index: number }
+  /** 侧边栏触发：抓取当前标签页并替换指定步骤的截图 */
+  | { type: 'MYS:REPLACE_STEP_SCREENSHOT'; guideId: string; index: number; tabId?: number };
 
 export type BgResponse = { ok: boolean; session?: RecordingSession | null; guideId?: string; error?: string; replaced?: boolean; base64?: string };
 

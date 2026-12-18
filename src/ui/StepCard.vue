@@ -21,6 +21,7 @@ const emit = defineEmits<{
   (e: 'insert-after'): void;
   (e: 'remove-next'): void;
   (e: 'replace-image', file: File): void;
+  (e: 'recapture'): void;
   (e: 'select-annotation', ann: Annotation | null): void;
 }>();
 
@@ -197,12 +198,21 @@ function finishDraw() {
 function onAnnPointerDown(ev: PointerEvent, a: Annotation) {
   if (props.readOnly) return;
   ev.stopPropagation();
-  emit('select');
+  ev.stopImmediatePropagation?.();
   selectedAnnId.value = a.id; emit('select-annotation', a);
-  if (currentTool.value === 'select') {
+  // 文字标注：单击仅选中，需再拖左侧手柄才能移动，避免“点一下就没了”
+  if (currentTool.value === 'select' && a.type !== 'text') {
     dragging.value = { kind: 'move', start: toImgPt(ev), cur: toImgPt(ev), annId: a.id, orig: structuredClone(a) };
     svgRef.value?.setPointerCapture(ev.pointerId);
   }
+}
+/** 文字标注拖拽手柄 */
+function startTextDrag(ev: PointerEvent, a: Annotation) {
+  if (props.readOnly) return;
+  ev.stopPropagation();
+  selectedAnnId.value = a.id; emit('select-annotation', a);
+  dragging.value = { kind: 'move', start: toImgPt(ev), cur: toImgPt(ev), annId: a.id, orig: structuredClone(a) };
+  svgRef.value?.setPointerCapture(ev.pointerId);
 }
 function onSvgPointerUp(ev: PointerEvent) {
   if (dragging.value) {
@@ -223,6 +233,35 @@ function onFile(ev: Event) {
 const dragRect = computed(() => (dragging.value?.kind === 'draw' ? normalizeRect(dragging.value.start, dragging.value.cur) : null));
 const dragArrow = computed(() => (dragging.value?.kind === 'draw' && currentTool.value === 'arrow' ? { from: dragging.value.start, to: dragging.value.cur } : null));
 const annColor = (a: Annotation) => (a.type === 'rect' || a.type === 'arrow' || a.type === 'click') ? a.color : (a.type === 'text' ? '#22c55e' : '#2b5cff');
+/** 箭头角度（度） */
+function arrowAngle(a: Annotation): number {
+  if (a.type !== 'arrow') return 0;
+  return (Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x) * 180) / Math.PI;
+}
+/** 箭头头部路径（三角形） */
+function arrowHeadPath(a: Annotation): string {
+  if (a.type !== 'arrow') return '';
+  const head = Math.max(14, (a.strokeWidth || 3) * 6);
+  const ang = Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x);
+  const p1 = { x: a.to.x - Math.cos(ang - 0.42) * head, y: a.to.y - Math.sin(ang - 0.42) * head };
+  const p2 = { x: a.to.x - Math.cos(ang + 0.42) * head, y: a.to.y - Math.sin(ang + 0.42) * head };
+  return `M ${a.to.x} ${a.to.y} L ${p1.x} ${p1.y} L ${p2.x} ${p2.y} Z`;
+}
+/** 文字标注宽度估算 */
+function textBoxW(a: Annotation): number {
+  if (a.type !== 'text') return 0;
+  const chars = [...(a.text || '')];
+  const longest = chars.reduce((m, c) => Math.max(m, c.charCodeAt(0) > 255 ? 1 : 0.6), 1);
+  return Math.max(40, longest * a.fontSize + 16);
+}
+function textBoxX(a: Annotation): number {
+  if (a.type !== 'text') return 0;
+  return a.align === 'center' ? a.at.x - textBoxW(a) / 2 : a.at.x;
+}
+function textAnchorX(a: Annotation): number {
+  if (a.type !== 'text') return 0;
+  return a.align === 'center' ? a.at.x : a.at.x + 8;
+}
 const annLabel = (a: Annotation) => ({ blur: '模糊', mosaic: '马赛克', rect: '高亮框', spotlight: '聚光', arrow: '箭头', text: '文字', click: '点击圈' })[a.type];
 const actions: { v: Step['action']; t: string }[] = [
   { v: 'click', t: '点击' }, { v: 'input', t: '输入' }, { v: 'select', t: '下拉选择' }, { v: 'toggle', t: '勾选' }, { v: 'key', t: '按键' }, { v: 'scroll', t: '滚动' }, { v: 'navigate', t: '跳转' }, { v: 'manual', t: '手动' },
@@ -244,6 +283,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
           <button class="ms-btn ghost icon sm" title="复制步骤" @click.stop="emit('duplicate')">⧉</button>
           <button class="ms-btn ghost icon sm" title="在下方插入手动步骤" @click.stop="emit('insert-after')">＋</button>
           <button v-if="hasNext" class="ms-btn ghost icon sm" title="与下一步合并（保留本步图片）" @click.stop="emit('remove-next')">⇊</button>
+          <button class="ms-btn ghost icon sm" title="重新截取该步骤截图（打开原页面复现后替换）" @click.stop="emit('recapture')">⟳</button>
           <button class="ms-btn ghost icon sm" title="删除步骤" @click.stop="emit('delete')">🗑</button>
         </span>
       </div>
@@ -257,7 +297,7 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
           <svg ref="svgRef" class="overlay" :viewBox="`${view.x} ${view.y} ${view.w} ${view.h}`" preserveAspectRatio="none"
             @pointerdown="onSvgPointerDown" @pointermove="onSvgPointerMove" @pointerup="onSvgPointerUp" @pointercancel="onSvgPointerUp"
             :style="{ cursor: readOnly ? 'default' : (currentTool === 'select' ? 'default' : 'crosshair') }">
-            <g v-for="a in step.annotations" :key="a.id" :data-ann="a.type" @pointerdown="onAnnPointerDown($event, a)">
+            <g v-for="a in step.annotations" :key="a.id" :data-ann="a.type" @pointerdown.stop="onAnnPointerDown($event, a)">
               <template v-if="a.type === 'rect'">
                 <rect :x="a.rect.x" :y="a.rect.y" :width="a.rect.w" :height="a.rect.h" :stroke="a.color" :stroke-width="Math.max(2, a.width) * (view.w / wrapW)" fill="none" />
               </template>
@@ -268,15 +308,24 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
                 <rect :x="a.rect.x" :y="a.rect.y" :width="a.rect.w" :height="a.rect.h" fill="none" :stroke="selectedAnnId === a.id ? '#22c55e' : 'rgba(43,92,255,0.0)'" stroke-dasharray="4 3" :stroke-width="view.w / wrapW" />
               </template>
               <template v-else-if="a.type === 'arrow'">
-                <line :x1="a.from.x" :y1="a.from.y" :x2="a.to.x" :y2="a.to.y" :stroke="a.color" :stroke-width="Math.max(2, 3 * view.w / wrapW)" stroke-linecap="round" />
+                <g :data-arrow-shape="a.shape || 'arrow'">
+                  <line :x1="a.from.x" :y1="a.from.y" :x2="a.to.x" :y2="a.to.y" :stroke="a.color" :stroke-width="Math.max(2, (a.strokeWidth || 3) * view.w / wrapW)" stroke-linecap="round" />
+                  <circle v-if="(a.shape || 'arrow') === 'dot'" :cx="a.to.x" :cy="a.to.y" :r="Math.max(3, (a.strokeWidth || 3) * 1.6 * view.w / wrapW)" :fill="a.color" />
+                  <rect v-else-if="(a.shape || 'arrow') === 'square'" :x="a.to.x - Math.max(6, 10 * view.w / wrapW) / 2" :y="a.to.y - Math.max(6, 10 * view.w / wrapW) / 2" :width="Math.max(6, 10 * view.w / wrapW)" :height="Math.max(6, 10 * view.w / wrapW)" :fill="a.color" :transform="`rotate(${arrowAngle(a)} ${a.to.x} ${a.to.y})`" />
+                  <path v-else-if="(a.shape || 'arrow') === 'arrow'" :d="arrowHeadPath(a)" :fill="a.color" />
+                  <circle v-if="selectedAnnId === a.id" :cx="a.from.x" :cy="a.from.y" :r="Math.max(3, 5 * view.w / wrapW)" fill="#22c55e" />
+                </g>
               </template>
               <template v-else-if="a.type === 'click'">
                 <circle :cx="a.at.x" :cy="a.at.y" :r="a.radius" fill="none" :stroke="a.color" :stroke-width="Math.max(2, a.radius * 0.2 * (view.w / wrapW))" />
                 <circle :cx="a.at.x" :cy="a.at.y" :r="Math.max(1, a.radius * 0.1)" :fill="a.color" />
               </template>
               <template v-else-if="a.type === 'text'">
-                <rect :x="a.at.x" :y="a.at.y" :width="Math.max(60, a.text.length * a.fontSize)" :height="a.fontSize * 1.6" rx="4" :fill="a.bg || '#111827'" opacity="0.85" />
-                <text :x="a.at.x + 8" :y="a.at.y + a.fontSize * 1.15" :fill="a.color" :font-size="a.fontSize" font-weight="600">{{ a.text }}</text>
+                <g class="ann-text" :font-family="a.fontFamily || 'Microsoft YaHei, sans-serif'" :font-weight="a.fontWeight === 'bold' ? 700 : 500" :text-anchor="a.align === 'center' ? 'middle' : 'start'">
+                  <rect :x="textBoxX(a)" :y="a.at.y" :width="textBoxW(a)" :height="a.fontSize * 1.6" rx="4" :fill="a.bg || '#111827'" opacity="0.85" />
+                  <text :x="textAnchorX(a)" :y="a.at.y + a.fontSize * 1.15" :fill="a.color" :font-size="a.fontSize" style="paint-order:stroke" stroke="#000" stroke-opacity="0.35" stroke-width="2">{{ a.text }}</text>
+                  <circle v-if="selectedAnnId === a.id" class="text-handle" :cx="textBoxX(a) - 10" :cy="a.at.y + a.fontSize * 0.8" :r="Math.max(5, 7 * view.w / wrapW)" fill="#22c55e" stroke="#fff" :stroke-width="Math.max(1, 1.5 * view.w / wrapW)" @pointerdown.stop="startTextDrag($event, a)" />
+                </g>
               </template>
             </g>
             <rect v-if="dragRect && !dragArrow" :x="dragRect.x" :y="dragRect.y" :width="dragRect.w" :height="dragRect.h" fill="rgba(43,92,255,.12)" stroke="#2b5cff" stroke-dasharray="4 3" :stroke-width="view.w / wrapW" />
@@ -322,13 +371,35 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
           </template>
           <template v-else-if="selectedAnn.type === 'arrow'">
             <label>颜色</label><input type="color" class="ms-color" :value="selectedAnn.color" @input="updateAnn(selectedAnn.id, { color: ($event.target as HTMLInputElement).value })">
+            <label>线宽</label><input type="range" min="1" max="10" :value="selectedAnn.strokeWidth || 3" @input="updateAnn(selectedAnn.id, { strokeWidth: +($event.target as HTMLInputElement).value })">
+            <label>箭头</label>
+            <select class="ms-select sm" :value="selectedAnn.shape || 'arrow'" @change="updateAnn(selectedAnn.id, { shape: ($event.target as HTMLSelectElement).value as never })">
+              <option value="arrow">尖头</option>
+              <option value="dot">圆点</option>
+              <option value="square">方块</option>
+              <option value="none">纯线（无头）</option>
+            </select>
           </template>
           <template v-else-if="selectedAnn.type === 'click'">
             <label>半径</label><input type="range" min="8" max="80" :value="selectedAnn.radius" @input="updateAnn(selectedAnn.id, { radius: +($event.target as HTMLInputElement).value })">
             <label>颜色</label><input type="color" class="ms-color" :value="selectedAnn.color" @input="updateAnn(selectedAnn.id, { color: ($event.target as HTMLInputElement).value })">
           </template>
           <template v-else-if="selectedAnn.type === 'text'">
-            <label>文字</label><input class="ms-input sm" :value="selectedAnn.text" maxlength="120" @input="updateAnn(selectedAnn.id, { text: ($event.target as HTMLInputElement).value.slice(0, 120) })">
+            <label>文字</label><input class="ms-input sm grow" :value="selectedAnn.text" maxlength="120" @input="updateAnn(selectedAnn.id, { text: ($event.target as HTMLInputElement).value.slice(0, 120) })">
+            <label>字号</label><input type="range" min="10" max="48" :value="selectedAnn.fontSize" @input="updateAnn(selectedAnn.id, { fontSize: +($event.target as HTMLInputElement).value })">
+            <label>字体</label>
+            <select class="ms-select sm" :value="selectedAnn.fontFamily || 'Microsoft YaHei'" @change="updateAnn(selectedAnn.id, { fontFamily: ($event.target as HTMLSelectElement).value })">
+              <option value="Microsoft YaHei">微软雅黑</option>
+              <option value="SimSun">宋体</option>
+              <option value="SimHei">黑体</option>
+              <option value="KaiTi">楷体</option>
+              <option value="Segoe UI">Segoe UI</option>
+              <option value="Arial">Arial</option>
+            </select>
+            <label>粗体</label><input type="checkbox" :checked="selectedAnn.fontWeight === 'bold'" @change="updateAnn(selectedAnn.id, { fontWeight: ($event.target as HTMLInputElement).checked ? 'bold' : 'normal' })">
+            <label>居中</label><input type="checkbox" :checked="selectedAnn.align === 'center'" @change="updateAnn(selectedAnn.id, { align: ($event.target as HTMLInputElement).checked ? 'center' : 'left' })">
+            <input type="color" class="ms-color" title="文字颜色" :value="selectedAnn.color" @input="updateAnn(selectedAnn.id, { color: ($event.target as HTMLInputElement).value })">
+            <input type="color" class="ms-color" title="背景颜色" :value="selectedAnn.bg || '#111827'" @input="updateAnn(selectedAnn.id, { bg: ($event.target as HTMLInputElement).value })">
           </template>
         </div>
       </div>
@@ -368,6 +439,8 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
 .ann-chip .x:hover { background: #fee2e2; color: #b91c1c; }
 .ann-props { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; background: #f9fafb; border-radius: 8px; font-size: 12px; color: #4b5563; }
 .ann-props label { font-weight: 600; }
+.ann-props .grow { width: 130px; }
+.ann-props .ms-select.sm, .ann-props .ms-input.sm { width: auto; }
 .ann-props .ms-select.sm, .ann-props .ms-input.sm { width: auto; height: 26px; font-size: 12px; padding: 0 6px; }
 .ms-color { width: 28px; height: 26px; padding: 0; border: 1px solid var(--ms-border); border-radius: 6px; background: #fff; }
 </style>
