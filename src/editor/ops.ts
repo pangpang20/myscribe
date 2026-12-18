@@ -38,6 +38,16 @@ export function moveStep(g: Guide, index: number, dir: -1 | 1): Guide {
   next.steps.splice(j, 0, s);
   return next;
 }
+/** 把某一步移动到目标下标（拖拽排序）：返回新的步骤数组 */
+export function reorderSteps(steps: Step[], from: number, to: number): Step[] {
+  const next = [...steps];
+  if (from < 0 || from >= next.length) return next;
+  const target = Math.max(0, Math.min(next.length - 1, to));
+  if (target === from) return next;
+  const [moved] = next.splice(from, 1);
+  next.splice(target, 0, moved);
+  return next;
+}
 /** 合并下一步：保留当前步骤图片，把下一步的文案作为附加段落并入（可编辑），删除下一步 */
 export function mergeNextStep(g: Guide, index: number): Guide {
   const next = clone(g);

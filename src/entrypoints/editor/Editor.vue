@@ -215,6 +215,39 @@ async function onReplaceImage(i: number, file: File) {
 }
 function onMove(i: number, d: -1 | 1) { ed.value?.moveStep(i, d); selectedIndex.value = i + d; }
 function selectStep(i: number) { selectedIndex.value = i; selectedAnnId.value = null; }
+
+/* ---------- 拖拽排序 ---------- */
+const dragFrom = ref<number | null>(null);
+const dragOverIndex = ref<number | null>(null);
+const dragActive = ref(false);
+
+function onDragStart(i: number, ev: DragEvent) {
+  dragFrom.value = i;
+  dragActive.value = true;
+  ev.dataTransfer?.setData('text/plain', String(i));
+  if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+}
+function onDragOver(i: number, ev: DragEvent) {
+  if (dragFrom.value === null) return;
+  ev.preventDefault();
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+  dragOverIndex.value = i;
+}
+function onDrop(i: number, ev: DragEvent) {
+  ev.preventDefault();
+  const from = dragFrom.value;
+  dragFrom.value = null;
+  dragOverIndex.value = null;
+  dragActive.value = false;
+  if (from === null || from === i) return;
+  ed.value?.reorderStep(from, i);
+  selectedIndex.value = i;
+}
+function onDragEnd() {
+  dragFrom.value = null;
+  dragOverIndex.value = null;
+  dragActive.value = false;
+}
 function openAssetUpload(kind: 'logo' | 'cover', ev: Event) {
   const f = (ev.target as HTMLInputElement).files?.[0];
   if (!f || !ed.value) return;
@@ -305,11 +338,15 @@ function ensureUnused() { void editingIndex; }
             <p v-if="guide.description" class="desc">{{ guide.description }}</p>
             <p v-else class="desc placeholder">在左侧填写描述…</p>
           </div>
-          <StepCard v-for="(s, i) in guide.steps" :key="s.id" :step="s" :index="i + 1" :has-next="i < guide.steps.length - 1" :accent-color="accent" :selected="selectedIndex === i"
+          <div v-for="(s, i) in guide.steps" :key="s.id" class="step-wrap" :class="{ 'drag-over': dragOverIndex === i && dragFrom !== null && dragFrom !== i, dragging: dragFrom === i }"
+            @dragover="onDragOver(i, $event)" @drop="onDrop(i, $event)">
+            <button class="drag-handle" title="拖拽调整顺序" draggable="true" @dragstart="onDragStart(i, $event)" @dragend="onDragEnd">⠿</button>
+            <StepCard :step="s" :index="i + 1" :has-next="i < guide.steps.length - 1" :accent-color="accent" :selected="selectedIndex === i"
             :tool="activeTool" :selected-annotation="selectedAnnId" @update:tool="activeTool = $event" @update:selected-annotation="selectedAnnId = $event"
             @select="selectStep(i)" @update-caption="onCaption(i, $event)" @update-view="onView(i, $event)" @update-annotations="onAnns(i, $event)"
             @select-annotation="onAnnSelect" @delete="onDelete(i)" @move="(d: -1 | 1) => onMove(i, d)" @duplicate="ed.duplicateStep(i)" @insert-after="selectedIndex = ed.addStep(i)"
             @remove-next="ed.mergeNext(i)" @replace-image="onReplaceImage(i, $event)" />
+          </div>
           <div v-if="!guide.steps.length" class="empty-steps ms-card">
             <p>还没有步骤。可以回到网页用「开始录制」录一遍操作，或手动添加步骤：</p>
             <button class="ms-btn primary" @click="selectedIndex = ed.addStep()">＋ 添加手动步骤</button>
@@ -421,6 +458,12 @@ function ensureUnused() { void editingIndex; }
 .tool.on .ic { color: #fff; }
 .hint-break { font-size: 12px; color: var(--ms-text-2); word-break: break-all; background: #f9fafb; padding: 6px 8px; border-radius: 6px; }
 .steps-col { flex: 1; min-width: 0; max-width: 860px; }
+.step-wrap { position: relative; }
+.step-wrap.dragging { opacity: .45; }
+.step-wrap.drag-over .step-card { border-color: var(--ms-accent); box-shadow: 0 0 0 3px rgba(43, 92, 255, .18); }
+.drag-handle { position: absolute; left: -30px; top: 16px; width: 24px; height: 30px; border: 0; background: transparent; color: #cbd5e1; font-size: 15px; cursor: grab; line-height: 1; border-radius: 6px; }
+.drag-handle:hover { color: var(--ms-accent); background: #eef2ff; }
+.drag-handle:active { cursor: grabbing; }
 .intro { text-align: center; margin: 6px 0 22px; }
 .intro h1 { font-size: 30px; color: #111827; margin-bottom: 6px; }
 .intro .desc { color: var(--ms-text-2); margin: 0; white-space: pre-wrap; }

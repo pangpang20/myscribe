@@ -186,3 +186,30 @@ describe('GuideEditor', () => {
     ed.dispose();
   });
 });
+
+describe('拖拽排序 reorderStep', () => {
+  it('把指定步骤移动到目标位置，其余步骤顺序保持', async () => {
+    await putGuide(guideWith(4));
+    const ed = (await GuideEditor.open('g1', deps()))!;
+    const ids = ed.guide.steps.map((s) => s.id);
+    // 第 1 步拖到第 3 位
+    ed.reorderStep(0, 2);
+    expect(ed.guide.steps.map((s) => s.id)).toEqual([ids[1], ids[2], ids[0], ids[3]]);
+    // 越界目标被夹取到末尾
+    ed.reorderStep(0, 99);
+    expect(ed.guide.steps.map((s) => s.id)).toEqual([ids[2], ids[0], ids[3], ids[1]]);
+    // 负数目标被夹取到开头
+    ed.reorderStep(3, -5);
+    expect(ed.guide.steps.map((s) => s.id)).toEqual([ids[1], ids[2], ids[0], ids[3]]);
+    expect(ed.guide.steps).toHaveLength(4);
+    ed.dispose();
+  });
+  it('reorderSteps 为纯函数，不修改入参', async () => {
+    const { reorderSteps } = await import('@/editor/ops');
+    const steps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as never[];
+    const out = reorderSteps(steps, 2, 0);
+    expect((out as { id: string }[]).map((s) => s.id)).toEqual(['c', 'a', 'b']);
+    expect((steps as { id: string }[]).map((s) => s.id)).toEqual(['a', 'b', 'c']);
+    expect(reorderSteps(steps, 0, 0).map((s) => (s as { id: string }).id)).toEqual(['a', 'b', 'c']);
+  });
+});

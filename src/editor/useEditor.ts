@@ -134,6 +134,10 @@ export class GuideEditor {
   deleteStep(index: number): void { this.mutate((d) => ops.deleteStep(d, index)); }
   duplicateStep(index: number): void { this.mutate((d) => ops.duplicateStep(d, index)); }
   moveStep(index: number, dir: -1 | 1): void { this.mutate((d) => ops.moveStep(d, index, dir)); }
+  /** 拖拽排序：把 from 位置的步骤移动到 to 位置 */
+  reorderStep(from: number, to: number): void {
+    this.mutate((d) => ({ ...d, steps: ops.reorderSteps(d.steps, from, to) }));
+  }
   mergeNext(index: number): void { this.mutate((d) => ops.mergeNextStep(d, index)); }
   setCaption(index: number, text: string): void {
     this.mutate((d) => { const s = d.steps[index]; if (s) { s.caption = { type: 'doc', blocks: text.split('\n').map((l) => ({ kind: 'p', spans: l ? [{ t: 'text', v: l }] : [] })) }; s.status = undefined; } });
