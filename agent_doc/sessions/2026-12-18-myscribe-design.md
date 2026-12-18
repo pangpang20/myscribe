@@ -1,0 +1,49 @@
+# 2026-12-18 MyScribe Chrome 插件方案设计（Scribe 对标）
+
+## 本次产出
+
+- `docs/2026-12-18-myscribe-design.md`（约 660 行，v1 方案评审稿，**仅文档，未写业务代码**）
+- 本会话总结
+
+## 需求
+
+参考 Scribehow 示例指南（账号管理界面流程），做一个 Chrome 插件：可录制操作、可编辑、覆盖 Scribe 的 Pro 功能；用户补充约束：**本地保存为 HTML / Word / PDF（另含 Markdown），不需要在线分享/嵌入**。
+
+## 方案要点
+
+1. **对标依据**：用户提供的两张 Scribe 截图（`…` 菜单：Add to Page[Pro]、Duplicate、Move to、Translate[Ent]、Version History[Pro]、Comments[Pro Team]、Delete；导出面板：PDF[Pro]/HTML[Pro]/Markdown[Pro]/Word[Pro]）；`/pricing` 在编写环境不可访问（curl 返回空），价格/套餐条款未核实，已在文档中写明事实边界。
+2. **Pro 对应（第 4 章矩阵）**：P0 = 录制与自动文案、聚焦放大镜 +/−、脱敏/打码、Add to Page（本地 Pages 合集）、Duplicate、Move to（文件夹）、Version History（本地快照/恢复/保留策略/Blob GC）、HTML 单文件 / Word .docx（docx 库）/ Markdown(.zip+相对路径图片) / PDF（扩展内打印渲染页 + 系统打印另存为 PDF，零新增权限；备选 debugger `Page.printToPDF` 一键直下列为 P2 可选）、预览、收藏、回收站；P1 = 翻译（手动多语言版本 + BYO-LLM 可选）、本地备注/批注、Word 兼容剪贴板复制；不做 Share/Embed/分析/账号/云同步。
+3. **技术选型**：Manifest V3 + WXT + Vue 3 + TypeScript；IndexedDB(Dexie) 存指南/版本/Pages/文件夹 + 内容寻址(sha256) Blob 去重；原生 OffscreenCanvas 做截图编码、聚焦裁剪与标注烘焙；导出器为纯函数（共用 ExportModel）；Vitest + fake-indexeddb + Playwright 加载扩展 E2E。
+4. **录制内核**：动态注册内容脚本（仅录制期间、按需申请主机权限）；`pointerdown/keydown` 动作前截屏；SW 无长驻内存（状态外置 session/IDB）；`captureVisibleTab` ≤2 次/秒节流队列 + 输入/滚动合并 + `captureLagMs` 提示 + 截图失败占位；Side Panel 做控制台（不在截图内，避免浮层入镜）。
+5. **隐私**：密码/卡号值、长度、掩码不采集；默认对输入值做身份证/银行卡/手机号脱敏；HTML 导出转义、文案白名单 AST、预览 sandbox、导入防 Zip Slip；零外链零遥测。
+6. **里程碑**：M0 脚手架 → M1 数据层 → M2 录制 → M3 编辑器 → M4 Pro 对标与导出 → M5 打磨；每项带测试与独立提交。
+
+## 环境实测
+
+- 日期 2026-12-18 (+0800)；Node v26.10.0；npm 11.19.1；git 2.55.0.windows.5（全局 user.name/email 已配置）
+- 工作目录 `C:\data\code\myscribe`：空目录，**不是 git 仓库，无远端**
+
+## 测试结果
+
+- 本次仅产出方案文档，无代码可编译/测试：**未执行编译、单测、E2E**（无代码变更，不适用）。
+- 文档结构校验（人工 + 命令）：标题层级 1–12 章齐全；代码围栏成对；已修正拼接产生的重复行。
+
+## Git
+
+- **未执行 `git init` / add / commit / push**：目录非 git 仓库且无远端，且用户只要求先出方案；已在文档「待确认事项」中询问是否本地 init。
+
+## 未解决 / 待用户确认
+
+1. 是否本地 `git init` 并提交，远端仓库地址待提供。
+2. PDF 默认打印管线（需在系统对话框点「另存为 PDF」）是否可接受，是否加实验性 debugger 一键直下。
+3. 是否允许可选 BYO-LLM 入口（默认关闭），还是纯离线不提供。
+4. 翻译是否第一版就要自动翻译调用（当前 P1 手动多语言版）。
+5. 未核实项：Scribe 订阅价格与完整套餐清单、Chrome 实机版本号、`docx`/`wxt` 具体版本在 M0 锁定。
+
+## v2 决策更新（同日下午，用户确认）
+
+- 同步到 `git@github.com:pangpang20/myscribe.git` 的 `main` 分支（本地已 init + fetch + 检出 origin/main，保留远端 LICENSE/README.md）。
+- PDF 改为**一键下载**（`chrome.debugger` + `Page.printToPDF`，manifest 声明 `debugger` 权限）。
+- **不接任何 AI 服务、不做翻译/多语言**，界面与导出全中文。
+- 必须能作为 Chrome 扩展安装（加载 `dist/` 目录）。
+- 设计文档新增「0. v2 决策记录」章节覆盖旧表述。
