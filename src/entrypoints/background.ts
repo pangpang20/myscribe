@@ -209,6 +209,35 @@ async function stopRecording(openEditor: boolean): Promise<RecordingSession | nu
   return s;
 }
 
+
+/** 用 chrome.debugger 的 Page.printToPDF 直出 PDF 字节（base64），随后立即 detach */
+export async function printTabToPdf(tabId: number): Promise<string> {
+  const target = { tabId };
+  await chrome.debugger.attach(target, '1.3');
+  try {
+    const res = await chrome.debugger.sendCommand(target, 'Page.printToPDF', {
+      printBackground: true, paperWidth: 8.27, paperHeight: 11.69, marginTop: 0.39, marginBottom: 0.39, marginLeft: 0.39, marginRight: 0.39, preferCSSPageSize: false,
+    }) as { data?: string };
+    if (!res?.data) throw new Error('printToPDF 未返回数据');
+    return res.data;
+  } finally {
+    try { await chrome.debugger.detach(target); } catch { /* 已断开 */ }
+  }
+}
+
+async function handlePdfExport(msg: { tabId: number; fileName?: string }): Promise<BgResponse> {
+  try {
+    const data = await printTabToPdf(msg.tabId);
+    return { ok: true, base64: data } as BgResponse;
+  } catch (e) { log('pdf export failed', String(e)); return { ok: false, error: String(e) }; }
+}
+
+/** 编辑器一键导出 PDF：打开打印页（mode=pdf）等待其渲染，再由 debugger 出 PDF —— 页面自身会调用 MYS:PDF_EXPORT */
+async function handlePrintToPdf(msg: { guideId?: string }): Promise<BgResponse> {
+  void msg;
+  return { ok: false, error: '请通过 export.html 页面导出' };
+}
+
 async function handleMessage(msg: BgRequest | ActionMessage, sender: chrome.runtime.MessageSender): Promise<BgResponse | undefined> {
   switch (msg.type) {
     case 'MYS:ACTION': onAction(msg as ActionMessage, sender); return undefined;
@@ -224,6 +253,8 @@ async function handleMessage(msg: BgRequest | ActionMessage, sender: chrome.runt
       return { ok: true };
     }
     case 'MYS:OPEN_LIBRARY': await chrome.tabs.create({ url: chrome.runtime.getURL('library.html') }); return { ok: true };
+    case 'MYS:PDF_EXPORT': return await handlePdfExport(msg as unknown as { tabId: number; fileName?: string });
+    case 'MYS:PRINT_TO_PDF': return await handlePrintToPdf(msg as unknown as { tabId?: number; guideId?: string; fileName?: string });
     default: return undefined;
   }
 }

@@ -1,0 +1,49 @@
+/* MyScribe 全局基础样式（界面仅中文） */
+:root {
+  --ms-accent: #2b5cff; --ms-accent-weak: #eef2ff; --ms-bg: #f4f6fb; --ms-card: #ffffff; --ms-border: #e5e7eb;
+  --ms-text: #111827; --ms-text-2: #4b5563; --ms-text-3: #9ca3af; --ms-danger: #e11d48; --ms-warn: #d97706; --ms-ok: #059669;
+  --ms-radius: 12px; --ms-shadow: 0 2px 10px rgba(15, 23, 42, .07);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ms-text); background: var(--ms-bg); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--ms-accent); }
+h1, h2, h3, h4 { margin: 0; font-weight: 700; }
+.ms-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--ms-border); background: #fff; color: var(--ms-text); font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, box-shadow .12s; }
+.ms-btn:hover { background: #f3f4f6; }
+.ms-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ms-btn.primary { background: var(--ms-accent); border-color: var(--ms-accent); color: #fff; }
+.ms-btn.primary:hover { background: #244fd8; }
+.ms-btn.danger { background: #fff1f2; border-color: #fecdd3; color: #be123c; }
+.ms-btn.danger:hover { background: #ffe4e6; }
+.ms-btn.ghost { border-color: transparent; background: transparent; }
+.ms-btn.ghost:hover { background: rgba(15, 23, 42, .06); }
+.ms-btn.sm { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+.ms-btn.icon { width: 34px; padding: 0; }
+.ms-btn.icon.sm { width: 28px; }
+.ms-btn.rec { background: var(--ms-danger); border-color: var(--ms-danger); color: #fff; }
+.ms-btn.rec:hover { background: #be123c; }
+.ms-input, .ms-textarea, .ms-select { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--ms-border); border-radius: 8px; background: #fff; outline: none; }
+.ms-textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.ms-input:focus, .ms-textarea:focus, .ms-select:focus { border-color: var(--ms-accent); box-shadow: 0 0 0 3px rgba(43, 92, 255, .15); }
+.ms-card { background: var(--ms-card); border-radius: var(--ms-radius); box-shadow: var(--ms-shadow); }
+.ms-muted { color: var(--ms-text-2); }
+.ms-hint { color: var(--ms-text-3); font-size: 12px; }
+.ms-row { display: flex; align-items: center; gap: 8px; }
+.ms-col { display: flex; flex-direction: column; gap: 8px; }
+.ms-spacer { flex: 1; }
+.ms-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--ms-accent-weak); color: var(--ms-accent); }
+.ms-badge.warn { background: #fef3c7; color: #92400e; }
+.ms-badge.gray { background: #f3f4f6; color: #4b5563; }
+.ms-badge.red { background: #ffe4e6; color: #be123c; }
+.ms-modal-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 20px; }
+.ms-modal { background: #fff; border-radius: 14px; box-shadow: 0 20px 60px rgba(15, 23, 42, .3); max-width: 92vw; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.ms-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--ms-border); font-weight: 700; font-size: 15px; }
+.ms-modal-body { padding: 16px 18px; overflow: auto; }
+.ms-modal-foot { padding: 12px 18px; border-top: 1px solid var(--ms-border); display: flex; justify-content: flex-end; gap: 8px; }
+.ms-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 400; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); max-width: 80vw; }
+.ms-divider { height: 1px; background: var(--ms-border); margin: 10px 0; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }

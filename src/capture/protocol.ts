@@ -24,6 +24,8 @@ export interface StatePush { type: 'MYS:STATE'; session: RecordingSession | null
 export interface ToastPush { type: 'MYS:TOAST'; text: string; level?: 'info' | 'error' }
 
 export type BgRequest =
+  | { type: 'MYS:PDF_EXPORT'; tabId: number; fileName?: string }
+  | { type: 'MYS:PRINT_TO_PDF'; tabId?: number; guideId?: string }
   | { type: 'MYS:START'; windowId?: number; tabId?: number; title?: string; url?: string }
   | { type: 'MYS:PAUSE' } | { type: 'MYS:RESUME' } | { type: 'MYS:STOP'; openEditor?: boolean }
   | { type: 'MYS:UNDO' } | { type: 'MYS:STATE?' }
@@ -31,7 +33,7 @@ export type BgRequest =
   | { type: 'MYS:OPEN_EDITOR'; guideId?: string }
   | { type: 'MYS:OPEN_LIBRARY' };
 
-export type BgResponse = { ok: boolean; session?: RecordingSession | null; guideId?: string; error?: string; replaced?: boolean };
+export type BgResponse = { ok: boolean; session?: RecordingSession | null; guideId?: string; error?: string; replaced?: boolean; base64?: string };
 
 export type ContentRequest =
   | { type: 'MYS:REPLACE_NEXT'; index: number }
