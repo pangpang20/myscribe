@@ -13,7 +13,8 @@ export default defineConfig({
     description: '本地录制网页操作并自动生成图文步骤，可编辑，可导出 HTML / Word / Markdown / PDF。无需账号、无网络请求。',
     minimum_chrome_version: '116',
     permissions: ['storage', 'unlimitedStorage', 'scripting', 'tabs', 'webNavigation', 'sidePanel', 'debugger'],
-    host_permissions: ['http://*/*', 'https://*/*'],
+    // 截图 API（captureVisibleTab）在 MV3 下要求 <all_urls> 主机权限或手势授予的 activeTab；这里声明 <all_urls>（不匹配扩展页/chrome://）
+    host_permissions: ['<all_urls>'],
     action: { default_title: 'MyScribe 录制' },
     side_panel: { default_path: 'sidepanel.html' },
     commands: {

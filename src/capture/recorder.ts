@@ -5,6 +5,8 @@ import type { ActionMessage, SessionPush } from './protocol';
 interface CaptureState { active: boolean; paused: boolean; }
 let state: CaptureState = { active: false, paused: false };
 let lastInput: { el: Element; at: number; prevHad: boolean } | null = null;
+let lastToggleClick: { el: Element; at: number } | null = null;
+let pendingInput: Element | null = null;
 let scrollTimer: ReturnType<typeof setTimeout> | null = null;
 let lastScrollTarget: EventTarget | null = null;
 
@@ -176,6 +178,7 @@ export function installRecorder(deps: RecorderDeps): () => void {
     // 勾选类：用点击后的状态（click 在默认行为之后触发，checked 已切换）
     if (type === 'checkbox' || type === 'radio' || (el.getAttribute('role') === 'checkbox' || el.getAttribute('role') === 'radio' || el.getAttribute('role') === 'switch')) {
       const info = parseElement(el);
+      lastToggleClick = { el, at: Date.now() };
       emit(el, { kind: 'toggle', info });
       return;
     }
@@ -217,8 +220,8 @@ export function installRecorder(deps: RecorderDeps): () => void {
     if (lastInput && lastInput.el === el) lastInput.at = Date.now();
     void force;
   };
-  const onInput = (ev: Event) => {
-    if (!ev.isTrusted) return;
+  const onInput = (rawEv: Event) => {
+    const ev = rawEv as InputEvent;
     const el = ev.target as Element | null;
     if (!el || !(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable)) return;
     const tag = el.tagName.toLowerCase();
@@ -227,6 +230,7 @@ export function installRecorder(deps: RecorderDeps): () => void {
     if (isIgnoredTarget(el, deps.getIgnoreSelectors?.() ?? '')) return;
     if (!lastInput || lastInput.el !== el) {
       lastInput = { el, at: Date.now(), prevHad: false };
+      pendingInput = el;
       scheduleCommit(el);
     } else {
       lastInput.at = Date.now();
@@ -235,7 +239,7 @@ export function installRecorder(deps: RecorderDeps): () => void {
   let inputTimer: ReturnType<typeof setTimeout> | null = null;
   const scheduleCommit = (el: Element) => {
     if (inputTimer) clearTimeout(inputTimer);
-    inputTimer = setTimeout(() => { inputTimer = null; if (lastInput && lastInput.el === el) { commitInput(el); lastInput = { el, at: Date.now(), prevHad: true }; } }, 450);
+    inputTimer = setTimeout(() => { inputTimer = null; if (lastInput && lastInput.el === el) { commitInput(el); lastInput = { el, at: Date.now(), prevHad: true }; if (pendingInput === el) pendingInput = null; } }, 450);
   };
   // IME：组合输入结束才提交
   on(document, 'compositionstart', () => { if (inputTimer) { clearTimeout(inputTimer); inputTimer = null; } }, true);
@@ -244,13 +248,12 @@ export function installRecorder(deps: RecorderDeps): () => void {
   const onBlur = (rawEv: Event) => {
     const ev = rawEv as FocusEvent;
     const el = ev.target as Element | null;
-    if (el && lastInput && lastInput.el === el) { if (inputTimer) { clearTimeout(inputTimer); inputTimer = null; } commitInput(el, true); lastInput = { el, at: Date.now(), prevHad: true }; }
+    if (el && lastInput && lastInput.el === el) { if (inputTimer) { clearTimeout(inputTimer); inputTimer = null; } commitInput(el, true); lastInput = { el, at: Date.now(), prevHad: true }; if (pendingInput === el) pendingInput = null; }
   };
   on(document, 'focusout', onBlur, true);
 
   // ---------- 下拉选择 / 日期等 change ----------
   const onChange = (ev: Event) => {
-    if (!ev.isTrusted) return;
     const el = ev.target as Element | null;
     if (!el) return;
     const tag = el.tagName.toLowerCase();
@@ -259,6 +262,8 @@ export function installRecorder(deps: RecorderDeps): () => void {
       const info = parseElement(el);
       emit(el, { kind: 'select', info });
     } else if (tag === 'input' && (type === 'checkbox' || type === 'radio')) {
+      // 鼠标点击已由 click 处理器记录，change 紧随其后：时间窗内去重；键盘/脚本只触发 change 时保留
+      if (lastToggleClick && lastToggleClick.el === el && Date.now() - lastToggleClick.at < 600) return;
       const info = parseElement(el);
       emit(el, { kind: 'toggle', info });
     } else if (tag === 'input' && ['date', 'month', 'week', 'time', 'datetime-local', 'color', 'file'].includes(type)) {
@@ -290,6 +295,8 @@ export function installRecorder(deps: RecorderDeps): () => void {
     const combo = mod ? [ev.ctrlKey || ev.metaKey ? 'Ctrl' : '', ev.altKey ? 'Alt' : '', ev.shiftKey ? 'Shift' : '', k.length === 1 ? k.toUpperCase() : k].filter(Boolean).join('+') : undefined;
     // 文本输入防抖期内按 Enter：先提交输入本身（更新同一步），再单独记录按键步骤
     if (inputTimer) { clearTimeout(inputTimer); inputTimer = null; }
+    // 回车前刚输入的内容并入输入步骤（在此提交），再单独记录按键步骤
+    if (pendingInput && k === 'Enter') { const pe = pendingInput; pendingInput = null; commitInput(pe); }
     emit(el && el !== document.body ? el : null, combo ? { kind: 'key', combo, info: el ? parseElement(el) : undefined } : { kind: 'key', key: k, info: el ? parseElement(el) : undefined });
   };
   on(document, 'keydown', onKey, true);

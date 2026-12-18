@@ -16,6 +16,9 @@ export function buildStepFromMeta(args: {
   if (meta.rect && image && bmpWidth > 0 && bmpHeight > 0) {
     const vp = meta.viewport ?? { w: bmpWidth, h: bmpHeight };
     targetRect = toImageRect(meta.rect, meta.dpr ?? 1, bmpWidth, bmpHeight, vp.w, vp.h);
+  } else if (image && bmpWidth > 0 && bmpHeight > 0 && meta.draft.kind !== 'scroll' && meta.draft.kind !== 'navigate') {
+    // 没有拿到元素框（例如按键时焦点在 body、或焦点切换中）：退回以视口中心为区域，供脱敏打码使用
+    targetRect = { x: Math.round(bmpWidth * 0.25), y: Math.round(bmpHeight * 0.3), w: Math.round(bmpWidth * 0.5), h: Math.round(bmpHeight * 0.25) };
   }
   const isToggle = !!info && (info.kind === 'checkbox' || info.kind === 'radio' || info.kind === 'switch');
   // 脱敏字段（密码/匹配到身份证、手机号等规则的输入）：在截图上自动对目标区域加模糊标注，防止值显示在画面里
