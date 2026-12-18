@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.output/
+.wxt/
+stats.html
+test-results/
+playwright-report/
+e2e-user-data/
+*.log
+.DS_Store

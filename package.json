@@ -1,0 +1,37 @@
+{
+  "name": "myscribe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MyScribe：本地优先的 Chrome 分步操作录制与文档导出插件（HTML / Word / Markdown / PDF）",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "compile": "wxt prepare && vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "icons": "node scripts/gen-icons.mjs",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@wxt-dev/module-vue": "1.0.3",
+    "dexie": "4.4.7",
+    "docx": "9.17.0",
+    "jszip": "3.10.2",
+    "vue": "3.5.47",
+    "wxt": "0.21.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/chrome": "0.3.10",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "fake-indexeddb": "6.2.9",
+    "happy-dom": "21.0.4",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.3"
+  }
+}
