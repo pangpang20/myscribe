@@ -26,7 +26,7 @@ export async function openExtPage(ext: Ext, pagePath: string): Promise<Page> {
 }
 
 /** 在扩展页上下文读取 IndexedDB 中的指南（不依赖应用模块） */
-export async function readGuides(page: Page): Promise<{ id: string; title: string; steps: { id: string; caption: any; action: string; note?: string; annotations: any[]; view: any; image: { blobId: string; width: number; height: number } | null; meta: any; status?: string }[]; deletedAt: number | null; favorite: boolean }[]> {
+export async function readGuides(page: Page): Promise<{ id: string; title: string; steps: { id: string; caption: any; action: string; note?: string; annotations: any[]; view: any; image: { blobId: string; width: number; height: number } | null; meta: any; status?: string }[]; deletedAt: number | null; favorite: boolean; theme: { accentColor: string; coverBlobId?: string }; folderId: string | null }[]> {
   return page.evaluate(async () => {
     const db: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open('myscribe'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const all: any[] = await new Promise((res, rej) => { const tx = db.transaction('guides', 'readonly'); const rq = tx.objectStore('guides').getAll(); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });

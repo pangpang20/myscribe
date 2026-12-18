@@ -8,7 +8,7 @@ import { getBlob } from '@/storage/blobs';
 import { newId } from '@/core/ids';
 import { textNodeToPlain, textNodeFromString } from '@/core/text';
 
-const props = defineProps<{ step: Step; index: number; accentColor: string; selected?: boolean; editing?: boolean; readOnly?: boolean }>();
+const props = defineProps<{ step: Step; index: number; accentColor: string; selected?: boolean; editing?: boolean; readOnly?: boolean; hasNext?: boolean }>();
 const emit = defineEmits<{
   (e: 'update-caption', text: string): void;
   (e: 'update-view', view: Step['view']): void;
@@ -241,11 +241,11 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
           <button class="ms-btn ghost icon sm" title="下移 (Alt+↓)" @click.stop="emit('move', 1)">↓</button>
           <button class="ms-btn ghost icon sm" title="复制步骤" @click.stop="emit('duplicate')">⧉</button>
           <button class="ms-btn ghost icon sm" title="在下方插入手动步骤" @click.stop="emit('insert-after')">＋</button>
-          <button v-if="index > 1" class="ms-btn ghost icon sm" title="与下一步合并（保留本步图片）" @click.stop="emit('remove-next')">⇊</button>
+          <button v-if="hasNext" class="ms-btn ghost icon sm" title="与下一步合并（保留本步图片）" @click.stop="emit('remove-next')">⇊</button>
           <button class="ms-btn ghost icon sm" title="删除步骤" @click.stop="emit('delete')">🗑</button>
         </span>
       </div>
-      <textarea v-if="editing && !readOnly" v-model="captionDraft" class="ms-textarea cap-edit" rows="2" placeholder="步骤说明"
+      <textarea v-if="(editing || selected) && !readOnly" v-model="captionDraft" class="ms-textarea cap-edit" rows="2" placeholder="步骤说明"
         @input="emit('update-caption', captionDraft)" @click.stop></textarea>
       <div v-else class="caption">{{ captionDraft || '（无说明）' }}</div>
 

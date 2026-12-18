@@ -24,6 +24,7 @@ export interface EditorDeps {
 }
 
 export class GuideEditor {
+  /** 当前指南的响应式视图（浏览器里用 Vue reactive 包装，保证模板随变更刷新；Node 单测里为普通对象） */
   guide: Guide;
   private history = new GuideHistory(120);
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -42,9 +43,12 @@ export class GuideEditor {
     this.versionEvery = deps.versionEvery ?? 10;
   }
 
-  static async open(id: string, deps: EditorDeps): Promise<GuideEditor | null> {
+  static async open(id: string, deps: EditorDeps, wrap?: <T extends object>(obj: T) => T): Promise<GuideEditor | null> {
     const g = await deps.getGuide(id);
-    return g ? new GuideEditor(g, deps) : null;
+    if (!g) return null;
+    const ed = new GuideEditor(g, deps);
+    if (wrap) ed.guide = wrap(ed.guide);
+    return ed;
   }
 
   get canUndo(): boolean { return this.history.canUndo; }
@@ -52,8 +56,9 @@ export class GuideEditor {
 
   /** 应用一次可撤销的变更（fn 收到 clone 后的草稿，可直接修改或返回新对象） */
   mutate(fn: (draft: Guide) => Guide | void): void {
-    const before = this.guide;
-    let draft = structuredClone(this.guide);
+    // 注意：this.guide 可能是 Vue 响应式代理，必须用纯 JSON 克隆快照（structuredClone 不能克隆 Proxy）
+    const before = JSON.parse(JSON.stringify(this.guide)) as Guide;
+    let draft = JSON.parse(JSON.stringify(this.guide)) as Guide;
     const ret = fn(draft);
     if (ret) draft = ret;
     draft.updatedAt = this.now();
@@ -76,7 +81,7 @@ export class GuideEditor {
   async flush(opts: { snapshot?: VersionReason } = {}): Promise<void> {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
     if (!this.dirty && !opts.snapshot) return;
-    const toSave = structuredClone(this.guide);
+    const toSave = JSON.parse(JSON.stringify(this.guide)) as Guide;
     this.saving = true; this.emit();
     this.saveChain = this.saveChain.then(async () => {
       try {
@@ -87,9 +92,9 @@ export class GuideEditor {
         const needAuto = opts.snapshot === 'auto' || (opts.snapshot === undefined && this.changeCount >= this.versionEvery);
         if (needAuto && this.deps.createVersion) {
           this.changeCount = 0;
-          await this.deps.createVersion(toSave, 'auto');
+          await this.deps.createVersion(JSON.parse(JSON.stringify(toSave)) as Guide, 'auto');
         } else if (opts.snapshot && this.deps.createVersion) {
-          await this.deps.createVersion(toSave, opts.snapshot);
+          await this.deps.createVersion(JSON.parse(JSON.stringify(toSave)) as Guide, opts.snapshot);
         }
       } catch (e) { this.error = String(e); }
       finally { this.saving = false; this.emit(); }
@@ -99,7 +104,7 @@ export class GuideEditor {
 
   async saveVersion(label: string): Promise<void> {
     await this.flush();
-    if (this.deps.createVersion) await this.deps.createVersion(structuredClone(this.guide), 'manual', { label });
+    if (this.deps.createVersion) await this.deps.createVersion(JSON.parse(JSON.stringify(this.guide)) as Guide, 'manual', { label });
     this.changeCount = 0;
   }
 

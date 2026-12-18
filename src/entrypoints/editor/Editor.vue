@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 编辑器：加载指南 → GuideEditor 状态 → 推奨步骤卡片/侧栏/版本/导出 */
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { ref, reactive, onMounted, onUnmounted, computed } from 'vue';
 import { GuideEditor, editorDepsDefault } from '@/editor/useEditor';
 import { getGuide } from '@/storage/guides';
 import { listVersions, restoreVersion, type VersionPolicy } from '@/storage/versions';
@@ -42,7 +42,7 @@ let flushTick: ReturnType<typeof setInterval> | null = null;
 function flash(t: string) { toast.value = t; setTimeout(() => { if (toast.value === t) toast.value = ''; }, 2200); }
 onMounted(async () => {
   if (!id) { loadError.value = '缺少指南 id'; return; }
-  const instance = await GuideEditor.open(id, { ...editorDepsDefault(), onState: (s) => { state.value = s; } });
+  const instance = await GuideEditor.open(id, { ...editorDepsDefault(), onState: (s) => { state.value = s; } }, (o) => reactive(o) as typeof o);
   if (!instance) { loadError.value = '指南不存在或已被删除'; return; }
   ed.value = instance;
   document.title = instance.guide.title + ' · MyScribe';
@@ -128,7 +128,7 @@ async function doRestore(v: Version) {
   try {
     await ed.value?.flush();
     const restored = await restoreVersion(id, v.id);
-    if (ed.value) { ed.value.guide = restored; ed.value.dirty = false; }
+    if (ed.value) { ed.value.guide = reactive(restored); ed.value.dirty = false; }
     versions.value = (await listVersions(id)) as never;
     showVersions.value = false; versionPreview.value = null;
     flash('已恢复到选定版本');
@@ -305,7 +305,7 @@ function ensureUnused() { void editingIndex; }
             <p v-if="guide.description" class="desc">{{ guide.description }}</p>
             <p v-else class="desc placeholder">在左侧填写描述…</p>
           </div>
-          <StepCard v-for="(s, i) in guide.steps" :key="s.id" :step="s" :index="i + 1" :accent-color="accent" :selected="selectedIndex === i"
+          <StepCard v-for="(s, i) in guide.steps" :key="s.id" :step="s" :index="i + 1" :has-next="i < guide.steps.length - 1" :accent-color="accent" :selected="selectedIndex === i"
             :tool="activeTool" :selected-annotation="selectedAnnId" @update:tool="activeTool = $event" @update:selected-annotation="selectedAnnId = $event"
             @select="selectStep(i)" @update-caption="onCaption(i, $event)" @update-view="onView(i, $event)" @update-annotations="onAnns(i, $event)"
             @select-annotation="onAnnSelect" @delete="onDelete(i)" @move="(d: -1 | 1) => onMove(i, d)" @duplicate="ed.duplicateStep(i)" @insert-after="selectedIndex = ed.addStep(i)"
