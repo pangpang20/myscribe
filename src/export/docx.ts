@@ -4,6 +4,8 @@ import { formatDate, type ExportModel, type ExportStep } from './model';
 
 const FONT_CN = 'Microsoft YaHei';
 const FONT_EN = 'Segoe UI';
+/** docx 库中 { name, eastAsia } 会被覆盖成单一字体；必须显式给出 ascii/hAnsi/eastAsia/cs */
+export const DOCX_FONT = { ascii: FONT_EN, hAnsi: FONT_EN, eastAsia: FONT_CN, cs: FONT_CN } as const;
 
 /** 去除 hex 的 # 并返回 6 位大写 */
 export function docxColor(hex: string): string {
@@ -35,7 +37,7 @@ export function spansToRuns(spans: Span[], base: { size?: number; color?: string
         bold: inh.bold ?? base.bold,
         italics: inh.italics,
         underline: inh.underline ? {} : undefined,
-        font: inh.code ? 'Consolas' : { name: FONT_EN, eastAsia: FONT_CN },
+        font: inh.code ? { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: FONT_CN, cs: FONT_CN } : DOCX_FONT,
         size: base.size ?? 22,
         color: inh.link ? '2B5CFF' : base.color ?? '1F2937',
         shading: inh.code ? { type: ShadingType.CLEAR, fill: 'F3F4F6', color: 'auto' } : undefined,
@@ -82,20 +84,20 @@ export async function exportDocx(model: ExportModel, images: DocxImageInput[], c
     const c = tryImage(cover.data, 560, 300, cover.ext);
     if (c) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 160 }, children: [c] }));
   }
-  children.push(new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: model.title, bold: true, size: 56, color: accent, font: { name: FONT_EN, eastAsia: FONT_CN } })] }));
+  children.push(new Paragraph({ heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: model.title, bold: true, size: 56, color: accent, font: DOCX_FONT })] }));
   if (model.description) {
     for (const line of model.description.split(/\r?\n/)) {
-      children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: line, size: 24, color: '4B5563', font: { name: FONT_EN, eastAsia: FONT_CN } })] }));
+      children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: line, size: 24, color: '4B5563', font: DOCX_FONT })] }));
     }
   }
-  children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, border: { bottom: { color: accent, style: BorderStyle.SINGLE, size: 12, space: 8 } }, children: [new TextRun({ text: metaBits.join('  ·  '), size: 20, color: '6B7280', font: { name: FONT_EN, eastAsia: FONT_CN } })] }));
+  children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, border: { bottom: { color: accent, style: BorderStyle.SINGLE, size: 12, space: 8 } }, children: [new TextRun({ text: metaBits.join('  ·  '), size: 20, color: '6B7280', font: DOCX_FONT })] }));
 
   const byIndex = new Map(images.map((im) => [im.step.index, im]));
   for (const s of model.steps) {
     children.push(new Paragraph({
       spacing: { before: 240, after: 80 }, keepNext: true,
       children: [
-        new TextRun({ text: `${s.index}. `, bold: true, size: 28, color: accent, font: { name: FONT_EN, eastAsia: FONT_CN } }),
+        new TextRun({ text: `${s.index}. `, bold: true, size: 28, color: accent, font: DOCX_FONT }),
         ...spansToRuns(inlineSpansOf(s.caption), { size: 28, color: '111827', bold: true }),
       ],
     }));
@@ -106,17 +108,17 @@ export async function exportDocx(model: ExportModel, images: DocxImageInput[], c
       if (run) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, keepNext: !!s.note, children: [run] }));
     }
     if (s.note) {
-      children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: `备注：${s.note}`, italics: true, size: 22, color: '78350F', font: { name: FONT_EN, eastAsia: FONT_CN } })] }));
+      children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: `备注：${s.note}`, italics: true, size: 22, color: '78350F', font: DOCX_FONT })] }));
     }
   }
   if (model.showFooter) {
-    children.push(new Paragraph({ spacing: { before: 360 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${model.footerText} · ${formatDate(model.exportedAt)}`, size: 18, color: '9CA3AF', font: { name: FONT_EN, eastAsia: FONT_CN } })] }));
+    children.push(new Paragraph({ spacing: { before: 360 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${model.footerText} · ${formatDate(model.exportedAt)}`, size: 18, color: '9CA3AF', font: DOCX_FONT })] }));
   }
   const doc = new Document({
     creator: model.author || 'MyScribe',
     title: model.title,
     description: '由 MyScribe 本地导出',
-    styles: { default: { document: { run: { font: { name: FONT_EN, eastAsia: FONT_CN }, size: 22, color: '1F2937' } } } },
+    styles: { default: { document: { run: { font: DOCX_FONT, size: 22, color: '1F2937' } } } },
     sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children }],
   });
   return Packer.toBlob(doc);

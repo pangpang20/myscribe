@@ -221,7 +221,7 @@ export async function printTabToPdf(tabId: number): Promise<string> {
     if (!res?.data) throw new Error('printToPDF 未返回数据');
     return res.data;
   } finally {
-    try { await chrome.debugger.detach(target); } catch { /* 已断开 */ }
+    try { await chrome.debugger.detach(target); log('debugger detached', tabId); } catch (e) { log('debugger detach failed', String(e)); }
   }
 }
 
