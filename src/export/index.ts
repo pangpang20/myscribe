@@ -14,7 +14,10 @@ export interface ExportDeps extends ImageResolver {
 export async function exportHtml(model: ExportModel, deps: Partial<ExportDeps> = {}): Promise<ExportedFile> {
   const images = new Map<number, string>();
   if (model.coverBlob) images.set(0, await blobToDataUrl(model.coverBlob));
-  for (const s of model.steps) if (s.image) images.set(s.index, await blobToDataUrl(s.image.blob));
+  for (const s of model.steps) {
+    if (s.image) images.set(s.index, await blobToDataUrl(s.image.blob));
+    if (s.fullImage) images.set(10000 + s.index, await blobToDataUrl(s.fullImage.blob));
+  }
   const html = renderHtmlDocument(model, images);
   return { blob: new Blob([html], { type: 'text/html;charset=utf-8' }), fileName: `${sanitizeFileName(model.title)}.html`, mime: 'text/html' };
 }
@@ -30,11 +33,12 @@ export async function exportWord(model: ExportModel, deps: Partial<ExportDeps> =
     if (!s.image) continue;
     const size = deps.imageSize?.(s.index);
     imgs.push({
-      step: s, data: new Uint8Array(await s.image.blob.arrayBuffer()), ext: s.image.ext,
+      step: s, data: new Uint8Array(await s.image.blob.arrayBuffer()), ext: s.image.ext, kind: 'focus',
       width: size?.width ?? s.image.width ?? 1200, height: size?.height ?? s.image.height ?? 720,
     });
     s.image.width = size?.width ?? s.image.width ?? 1200;
     s.image.height = size?.height ?? s.image.height ?? 720;
+    if (s.fullImage) imgs.push({ step: s, data: new Uint8Array(await s.fullImage.blob.arrayBuffer()), ext: s.fullImage.ext, kind: 'full', width: 1280, height: 720 });
   }
   let cover: { data: Uint8Array; ext: string } | null = null;
   if (model.coverBlob) cover = { data: new Uint8Array(await model.coverBlob.arrayBuffer()), ext: model.coverExt || 'webp' };

@@ -9,9 +9,12 @@ export async function exportMarkdownZip(model: ExportModel): Promise<{ blob: Blo
   const folderName = safeZipName(model.title);
   for (const s of model.steps) {
     const ext = s.image?.ext ?? 'webp';
-    const path = `images/step-${String(s.index).padStart(2, '0')}.${ext}`;
+    const path = `images/step-${String(s.index).padStart(2, '0')}-focus.${ext}`;
+    const fullExt = s.fullImage?.ext ?? ext;
+    const fullPath = `images/step-${String(s.index).padStart(2, '0')}-full.${fullExt}`;
     if (s.image) zip.file(`${folderName}/${path}`, s.image.blob);
-    steps.push({ index: s.index, caption: s.caption, note: s.note, imagePath: s.image ? path : null, hasImage: !!s.image });
+    if (s.fullImage) zip.file(`${folderName}/${fullPath}`, s.fullImage.blob);
+    steps.push({ index: s.index, caption: s.caption, note: s.note, imagePath: s.image ? path : null, fullImagePath: s.fullImage ? fullPath : null, hasImage: !!s.image });
   }
   const { markdown } = renderMarkdown({
     title: model.title, description: model.description, author: model.author, createdAtText: formatDate(model.createdAt),
@@ -20,7 +23,7 @@ export async function exportMarkdownZip(model: ExportModel): Promise<{ blob: Blo
   zip.file(`${folderName}/README.md`, markdown);
   zip.file(`${folderName}/manifest.json`, JSON.stringify({
     schemaVersion: 1, exportedAt: model.exportedAt, title: model.title,
-    steps: model.steps.map((s) => ({ index: s.index, file: steps[s.index - 1].imagePath })),
+    steps: model.steps.map((s) => ({ index: s.index, focus: steps[s.index - 1].imagePath, full: steps[s.index - 1].fullImagePath ?? null })),
   }, null, 2));
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
   return { blob, fileName: `${folderName}.zip` };

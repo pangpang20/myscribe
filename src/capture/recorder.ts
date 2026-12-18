@@ -152,7 +152,7 @@ export function installRecorder(deps: RecorderDeps): () => void {
     }
     const vp = viewportInfo();
     deps.send({
-      type: 'MYS:ACTION', draft, rect, targetMeta, dpr: vp.dpr, viewport: { w: vp.w, h: vp.h },
+      type: 'MYS:ACTION', draft, rect, point: draft.info?.point, targetMeta, dpr: vp.dpr, viewport: { w: vp.w, h: vp.h },
       url: location.href, title: document.title, ...extra,
     });
   };

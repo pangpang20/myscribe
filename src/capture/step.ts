@@ -23,9 +23,19 @@ export function buildStepFromMeta(args: {
   const isToggle = !!info && (info.kind === 'checkbox' || info.kind === 'radio' || info.kind === 'switch');
   // 脱敏字段（密码/匹配到身份证、手机号等规则的输入）：在截图上自动对目标区域加模糊标注，防止值显示在画面里
   const redacted = described.redacted || info?.redacted || false;
-  const annotations: Step['annotations'] = targetRect && image && redacted
-    ? [{ id: newId(), type: 'blur', rect: targetRect, strength: 2 }]
-    : [];
+  const annotations: Step['annotations'] = [];
+  if (targetRect && image && redacted) annotations.push({ id: newId(), type: 'blur', rect: targetRect, strength: 2 });
+  // 点击动作记录点击圈：保存到原图像素坐标，导出时自动出现在局部图上
+  if ((draft.kind === 'click' || draft.kind === 'dblclick') && meta.point && image && bmpWidth > 0 && bmpHeight > 0) {
+    const vp = meta.viewport ?? { w: bmpWidth, h: bmpHeight };
+    const sx = bmpWidth / Math.max(1, vp.w), sy = bmpHeight / Math.max(1, vp.h);
+    annotations.push({
+      id: newId(), type: 'click',
+      at: { x: Math.round(meta.point.x * sx), y: Math.round(meta.point.y * sy) },
+      radius: Math.max(14, Math.round(18 * Math.max(sx, sy))),
+      color: '#ff3b30',
+    });
+  }
   return {
     id: newId(), action: described.action, createdAt: now, caption: described.caption,
     page: { url: meta.url, title: meta.title },

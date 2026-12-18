@@ -61,7 +61,7 @@ export function inlineSpansOf(n: TextNode): Span[] {
   return 'spans' in first ? first.spans : (first.items[0] ?? []);
 }
 
-export interface DocxImageInput { step: ExportStep; data: Uint8Array; ext: string; width: number; height: number }
+export interface DocxImageInput { step: ExportStep; data: Uint8Array; ext: string; width: number; height: number; kind?: 'focus' | 'full' }
 
 function tryImage(data: Uint8Array, width: number, height: number, ext: string): ImageRun | null {
   try {
@@ -101,11 +101,15 @@ export async function exportDocx(model: ExportModel, images: DocxImageInput[], c
         ...spansToRuns(inlineSpansOf(s.caption), { size: 28, color: '111827', bold: true }),
       ],
     }));
-    const im = byIndex.get(s.index);
-    if (im) {
-      const t = fitSize(im.width, im.height, 600, 700);
+    const imgsForStep = images.filter((im) => im.step.index === s.index);
+    for (const im of imgsForStep) {
+      const t = fitSize(im.width, im.height, im.kind === 'full' ? 540 : 600, im.kind === 'full' ? 320 : 700);
       const run = tryImage(im.data, t.width, t.height, im.ext);
-      if (run) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 60, after: 60 }, keepNext: !!s.note, children: [run] }));
+      if (run) {
+        const label = im.kind === 'full' ? '完整截图' : '局部放大';
+        children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 40, after: 20 }, children: [new TextRun({ text: label, size: 18, color: '9CA3AF', font: DOCX_FONT })] }));
+        children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 20, after: 60 }, keepNext: !!s.note, children: [run] }));
+      }
     }
     if (s.note) {
       children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: `备注：${s.note}`, italics: true, size: 22, color: '78350F', font: DOCX_FONT })] }));

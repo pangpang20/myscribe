@@ -20,6 +20,16 @@ export function browserResolver(opts: { onStep?: (index: number, total: number) 
       opts.onStep?.(index, guide.steps.length);
       return { blob: out.blob, ext: 'webp' as const };
     },
+    async resolveStepFull(step, index, _opts, guide) {
+      if (!step.image) return null;
+      const rec = await getBlob(step.image.blobId);
+      if (!rec) return null;
+      const out = await bakeStepImage(rec.blob, step.image.width, step.image.height,
+        { crop: { x: 0, y: 0, w: step.image.width, h: step.image.height }, zoomLevel: 1 },
+        step.annotations,
+        { mime: 'image/webp', quality: 0.75, maxEdge: 1280, stepNumber: undefined, accentColor: guide.theme.accentColor });
+      return { blob: out.blob, ext: 'webp' as const };
+    },
     async resolveCover(guide: Guide) {
       const coverId = guide.theme.coverBlobId ?? guide.steps.find((s) => s.image)?.image?.blobId;
       if (!coverId) return null;

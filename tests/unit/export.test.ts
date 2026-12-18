@@ -37,6 +37,7 @@ async function modelFor(guide: Guide, opts: Partial<ExportOptions> = {}): Promis
   const o: ExportOptions = { ...DEFAULT_EXPORT_OPTIONS, now: 1700000100000, ...opts };
   const resolver: ImageResolver = {
     resolveStep: async (s) => (s.image ? { blob: new Blob([pngBytes], { type: 'image/png' }), ext: 'png' as const } : null),
+    resolveStepFull: async (s) => (s.image ? { blob: new Blob([pngBytes], { type: 'image/png' }), ext: 'png' as const } : null),
     resolveCover: async (g) => (g.steps[0]?.image ? { blob: new Blob([pngBytes], { type: 'image/png' }), ext: 'png' } : null),
   };
   const m = await buildExportModel(guide, o, resolver);
@@ -55,6 +56,8 @@ describe('buildExportModel', () => {
     const m2 = await modelFor(g);
     expect(m2.steps[0].note).toContain('备注');
     expect(m2.coverBlob).not.toBeNull();
+    expect(m2.steps[0].fullImage).not.toBeNull();
+    expect(m2.steps[1].fullImage).toBeNull();
     expect(m2.exportedAt).toBe(1700000100000);
   });
   it('空指南也可生成模型', async () => {
@@ -131,7 +134,7 @@ describe('Markdown 导出', () => {
     expect(r.markdown).toContain('> 说明');
     expect(r.markdown).toContain('作者：我 · 日期：2026-12-18 · 共 2 步');
     expect(r.markdown).toContain('### 1. 点击「保存」');
-    expect(r.markdown).toContain('![步骤 1](images/step-01.png)');
+    expect(r.markdown).toContain('![步骤 1 局部放大](images/step-01.png)');
     expect(r.markdown).toContain('> 备注：备注');
     expect(r.markdown).not.toContain('![步骤 2]');
     expect(r.imageFiles).toEqual([{ path: 'images/step-01.png', index: 1 }]);
@@ -143,15 +146,15 @@ describe('Markdown 导出', () => {
     const zip = await JSZip.loadAsync(await f.blob.arrayBuffer());
     const names = Object.keys(zip.files);
     expect(names).toContain('账号管理指南/README.md');
-    expect(names).toContain('账号管理指南/images/step-01.png');
-    expect(names).toContain('账号管理指南/images/step-03.png');
-    expect(names).not.toContain('账号管理指南/images/step-02.png');
+    expect(names).toContain('账号管理指南/images/step-01-focus.png');
+    expect(names).toContain('账号管理指南/images/step-03-focus.png');
+    expect(names).not.toContain('账号管理指南/images/step-02-focus.png');
     const md = await zip.file('账号管理指南/README.md')!.async('string');
-    expect(md).toContain('![步骤 1](images/step-01.png)');
+    expect(md).toContain('![步骤 1 局部放大](images/step-01-focus.png)');
     expect(md).toContain('### 3. 在「城市」下拉框中选择「杭州」');
     const manifest = JSON.parse(await zip.file('账号管理指南/manifest.json')!.async('string'));
-    expect(manifest.steps).toEqual([{ index: 1, file: 'images/step-01.png' }, { index: 2, file: null }, { index: 3, file: 'images/step-03.png' }]);
-    const img = await zip.file('账号管理指南/images/step-01.png')!.async('uint8array');
+    expect(manifest.steps).toEqual([{ index: 1, focus: 'images/step-01-focus.png', full: 'images/step-01-full.png' }, { index: 2, focus: null, full: null }, { index: 3, focus: 'images/step-03-focus.png', full: 'images/step-03-full.png' }]);
+    const img = await zip.file('账号管理指南/images/step-01-focus.png')!.async('uint8array');
     expect(Array.from(img)).toEqual(Array.from(pngBytes));
   });
   it('标题含路径分隔符不产生目录穿越', async () => {
@@ -189,7 +192,7 @@ describe('Word 导出', () => {
     const media = names.filter((n) => n.startsWith('word/media/'));
     expect(media.length).toBeGreaterThanOrEqual(1); // 相同内容图片被 docx 去重为同一媒体文件
     const xml = await zip.file('word/document.xml')!.async('string');
-    expect((xml.match(/<w:drawing/g) ?? []).length).toBe(3); // 封面 + 步骤1 + 步骤3
+    expect((xml.match(/<w:drawing/g) ?? []).length).toBe(5); // 封面 + 2 步聚焦图 + 2 步完整图
     const textOnly = xml.replace(/<[^>]+>/g, '');
     expect(textOnly).toContain('账号管理指南');
     expect(textOnly).toContain('点击「新建用户」按钮');

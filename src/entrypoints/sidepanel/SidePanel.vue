@@ -3,11 +3,14 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { post, extUrl, openTab } from '@/ui/api';
 import { getGuide, listGuides } from '@/storage/guides';
+import { getBlob } from '@/storage/blobs';
 import type { Guide, RecordingSession, Step } from '@/core/types';
 import { textNodeToSingleLine } from '@/core/text';
 
 const session = ref<RecordingSession | null>(null);
 const steps = ref<Step[]>([]);
+const thumbs = ref<Record<string, string>>({});
+let thumbUrls: string[] = [];
 const recent = ref<Guide[]>([]);
 const note = ref('');
 const noteErr = ref(false);
@@ -20,9 +23,31 @@ async function refresh() {
   if (session.value?.active) {
     const g = await getGuide(session.value.guideId);
     steps.value = g?.steps ?? [];
+    await refreshThumbs(steps.value);
   } else {
     recent.value = (await listGuides()).slice(0, 8);
+    clearThumbs();
   }
+}
+async function refreshThumbs(list: Step[]) {
+  const next: Record<string, string> = {};
+  const urls: string[] = [];
+  for (const st of list) {
+    if (!st.image?.blobId) continue;
+    const rec = await getBlob(st.image.blobId).catch(() => undefined);
+    if (!rec) continue;
+    const url = URL.createObjectURL(rec.blob);
+    next[st.id] = url;
+    urls.push(url);
+  }
+  clearThumbs();
+  thumbs.value = next;
+  thumbUrls = urls;
+}
+function clearThumbs() {
+  for (const u of thumbUrls) { try { URL.revokeObjectURL(u); } catch { /* ignore */ } }
+  thumbUrls = [];
+  thumbs.value = {};
 }
 async function start() { await post({ type: 'MYS:START' }); note.value = ''; await refresh(); }
 async function pause(p: boolean) { await post({ type: p ? 'MYS:PAUSE' : 'MYS:RESUME' }); await refresh(); }
@@ -34,7 +59,7 @@ function onMsg(m: { type?: string; lastStep?: { index: number; caption: string }
   else if (m.type === 'MYS:TOAST') { noteErr.value = true; note.value = (m as { text?: string }).text ?? ''; }
 }
 onMounted(async () => { await refresh(); timer = setInterval(refresh, 900); try { chrome.runtime.onMessage.addListener(onMsg); } catch { /* ignore */ } });
-onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(msgTimer); try { chrome.runtime.onMessage.removeListener(onMsg); } catch { /* ignore */ } });
+onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(msgTimer); clearThumbs(); try { chrome.runtime.onMessage.removeListener(onMsg); } catch { /* ignore */ } });
 </script>
 
 <template>
@@ -61,7 +86,12 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
       </div>
       <div class="shortcuts">快捷键：Alt+Shift+P 暂停/继续 · Alt+Shift+Z 撤销 · Alt+Shift+S 停止</div>
       <ol class="steps" v-if="steps.length">
-        <li v-for="(s, i) in steps" :key="s.id"><span class="i">{{ i + 1 }}</span><span class="t">{{ textNodeToSingleLine(s.caption) }}</span><span v-if="!s.image" class="ms-badge warn">无图</span></li>
+        <li v-for="(s, i) in steps" :key="s.id">
+          <span class="i">{{ i + 1 }}</span>
+          <img v-if="thumbs[s.id]" class="thumb" :src="thumbs[s.id]" :alt="'步骤 ' + (i + 1) + ' 截图'">
+          <span v-else class="thumb ph">无图</span>
+          <span class="t">{{ textNodeToSingleLine(s.caption) }}</span>
+        </li>
       </ol>
     </section>
 
@@ -92,7 +122,9 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
 .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .shortcuts { margin-top: 8px; color: var(--ms-text-3); font-size: 11px; }
 .steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.steps li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--ms-border); border-radius: 8px; font-size: 12px; }
+.steps li { display: grid; grid-template-columns: 18px 56px 1fr; align-items: center; gap: 6px; padding: 6px 8px; background: #fff; border: 1px solid var(--ms-border); border-radius: 8px; font-size: 12px; }
+.steps .thumb { width: 56px; height: 36px; object-fit: cover; border-radius: 5px; border: 1px solid var(--ms-border); background: #f3f4f6; }
+.steps .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--ms-text-3); font-size: 10px; }
 .steps .i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ms-accent); color: #fff; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .steps .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .idle { display: flex; flex-direction: column; gap: 10px; }

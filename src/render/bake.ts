@@ -1,6 +1,6 @@
 import type { Annotation, Rect, Step } from '@/core/types';
 import { effectiveViewRect, rectToCanvas } from '@/core/geometry';
-import { drawArrow, drawNumberBadge, drawTextLabel, hexToRgba, type Ctx2D } from './draw';
+import { drawArrow, drawClickCircle, drawNumberBadge, drawTextLabel, hexToRgba, type Ctx2D } from './draw';
 
 /** 预览/导出共用的图像烘焙：原始截图（blob）→ 聚焦裁剪 → 像素滤镜（马赛克/高斯模糊）→ 矢量标注（聚光/框/箭头/文字/序号）→ 输出 Blob */
 
@@ -166,6 +166,9 @@ export function applyAnnotations(
     } else if (a.type === 'text') {
       const at = { x: (a.at.x - view.x) * scale, y: (a.at.y - view.y) * scale };
       drawTextLabel(ctx, a.text, at, a.color || '#ffffff', a.bg || '#111827', Math.max(12, a.fontSize * Math.max(0.5, scale)));
+    } else if (a.type === 'click') {
+      const at = { x: (a.at.x - view.x) * scale, y: (a.at.y - view.y) * scale };
+      drawClickCircle(ctx, at, a.radius * Math.max(0.5, scale), a.color || '#ff3b30');
     }
   }
   if (opts.stepNumber) {

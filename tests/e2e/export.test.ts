@@ -58,14 +58,14 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     const box = (await svg.boundingBox())!;
     await editor.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3); await editor.mouse.down();
     await editor.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.45, { steps: 5 }); await editor.mouse.up();
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(1);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(2); // 自动点击圈 + 高亮框
     await editor.locator('textarea[placeholder^="给操作者的提示"]').fill('这里填写真实邮箱');
     await editor.locator('.intro h1').click();
     await expect(editor.locator('.save-state')).toContainText('已保存');
     await editor.waitForTimeout(1500);
     const g = (await readGuides(editor)).find((x) => x.id === guideId)!;
     expect(g.title).toBe('账号创建与授权流程');
-    expect(g.steps[0].annotations).toHaveLength(1);
+    expect(g.steps[0].annotations.map((a: any) => a.type)).toEqual(['click', 'rect']);
 
     // 模拟断网后导出
     const outDir = path.resolve('test-results', 'exports-' + Date.now());
@@ -85,6 +85,7 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     expect(text).toContain('在「密码」中输入密码');
     expect(text).toContain('这里填写真实邮箱');
     expect(text).toContain('data:image/webp;base64,');
+    expect(text).toContain('查看完整截图');
     expect(text).not.toContain('<script');
     expect(text).not.toContain('TopSecret#2026');
     expect(text).not.toContain('<link');
@@ -98,14 +99,17 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     const mz = await JSZip.loadAsync(md.bytes);
     const names = Object.keys(mz.files);
     expect(names).toContain('账号创建与授权流程/README.md');
-    expect(names.filter((n) => n.startsWith('账号创建与授权流程/images/') && !n.endsWith('/')).length).toBe(4);
+    expect(names.filter((n) => n.startsWith('账号创建与授权流程/images/') && !n.endsWith('/')).length).toBe(8);
+    expect(names).toContain('账号创建与授权流程/images/step-01-focus.webp');
+    expect(names).toContain('账号创建与授权流程/images/step-01-full.webp');
     const readme = await mz.file('账号创建与授权流程/README.md')!.async('string');
     expect(readme).toContain('# 账号创建与授权流程');
     expect(readme).toContain('### 1. 点击「新建用户」按钮');
-    expect(readme).toContain('![步骤 1](images/step-01.webp)');
+    expect(readme).toContain('![步骤 1 局部放大](images/step-01-focus.webp)');
+    expect(readme).toContain('![步骤 1 完整截图](images/step-01-full.webp)');
     expect(readme).toContain('> 备注：这里填写真实邮箱');
     expect(readme).not.toContain('TopSecret#2026');
-    const img = await mz.file('账号创建与授权流程/images/step-01.webp')!.async('uint8array');
+    const img = await mz.file('账号创建与授权流程/images/step-01-focus.webp')!.async('uint8array');
     expect(Buffer.from(img.slice(0, 4)).toString('latin1')).toBe('RIFF');
 
     // ---- Word (.docx) ----
@@ -128,7 +132,7 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     for (const n of dnames) if (n.startsWith('word/') && /(fontTable|styles|theme).*.xml$/.test(n)) fontParts += await dz.file(n)!.async('string');
     expect(fontParts).toContain('Microsoft YaHei');
     expect(xml).not.toContain('TopSecret#2026');
-    expect((xml.match(/<w:drawing/g) ?? []).length).toBe(5);
+    expect((xml.match(/<w:drawing/g) ?? []).length).toBe(9);
     await ext.ctx.setOffline(false);
   } finally { await cleanup(ext); }
 });

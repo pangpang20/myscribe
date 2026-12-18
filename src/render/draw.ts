@@ -92,6 +92,21 @@ export function drawNumberBadge(ctx: Ctx2D, text: string, x: number, y: number, 
   ctx.restore();
 }
 
+export function drawClickCircle(ctx: Ctx2D, at: Pt, radius: number, color: string): void {
+  const r = Math.max(8, radius);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(3, r * 0.16);
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.fillStyle = color;
+  ctx.arc(at.x, at.y, Math.max(2, r * 0.16), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function roundRectPath(ctx: Ctx2D, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();

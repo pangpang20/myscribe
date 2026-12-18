@@ -25,7 +25,7 @@ const toast = ref('');
 const menuOpen = ref(false);
 const tools = [
   { v: 'select', n: '选择/移动', i: '➤' }, { v: 'blur', n: '模糊', i: '◌' }, { v: 'mosaic', n: '马赛克', i: '▦' }, { v: 'rect', n: '高亮框', i: '▭' },
-  { v: 'spotlight', n: '聚光', i: '◎' }, { v: 'arrow', n: '箭头', i: '↗' }, { v: 'text', n: '文字', i: 'T' },
+  { v: 'spotlight', n: '聚光', i: '◎' }, { v: 'arrow', n: '箭头', i: '↗' }, { v: 'text', n: '文字', i: 'T' }, { v: 'click', n: '点击圈', i: '◎' },
 ] as const;
 const actions = [
   { v: 'click', t: '点击' }, { v: 'input', t: '输入' }, { v: 'select', t: '下拉选择' }, { v: 'toggle', t: '勾选' },

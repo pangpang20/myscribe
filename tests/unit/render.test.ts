@@ -151,3 +151,14 @@ describe('bakeStepImage 与假加载器/画布工厂', () => {
     expect(res.mime).toBe('image/jpeg');
   });
 });
+
+describe('drawClickCircle', () => {
+  it('绘制圆形点击圈与中心点', async () => {
+    const { drawClickCircle } = await import('@/render/draw');
+    const c = mockCtx() as any;
+    drawClickCircle(c, { x: 100, y: 80 }, 20, '#ff3b30');
+    expect(c.arc).toHaveBeenCalledTimes(2);
+    expect(c.stroke).toHaveBeenCalledTimes(1);
+    expect(c.fill).toHaveBeenCalledTimes(1);
+  });
+});

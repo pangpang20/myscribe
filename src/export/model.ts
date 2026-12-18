@@ -5,8 +5,10 @@ export interface ExportStep {
   index: number;
   caption: TextNode;
   note?: string;
-  /** 成品图片（已烘焙聚焦/标注）；无截图为 null */
+  /** 局部放大图（已烘焙聚焦/标注/点击圈）；无截图为 null */
   image: { blob: Blob; ext: 'webp' | 'png' | 'jpeg'; width: number; height: number } | null;
+  /** 完整视口图（已烘焙标注/点击圈，不裁剪聚焦）；无截图为 null */
+  fullImage: { blob: Blob; ext: 'webp' | 'png' | 'jpeg'; width: number; height: number } | null;
   pageTitle: string;
   pageUrl: string;
   at: string;
@@ -31,6 +33,7 @@ export interface ExportModel {
 /** 图片解析：由调用方注入（浏览器用 IndexedDB + bakeStepImage；测试用假数据） */
 export interface ImageResolver {
   resolveStep(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{ blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null>;
+  resolveStepFull?(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{ blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null>;
   resolveCover(guide: Guide): Promise<{ blob: Blob; ext: string } | null>;
 }
 
@@ -45,11 +48,13 @@ export async function buildExportModel(guide: Guide, opts: ExportOptions, resolv
   for (let i = 0; i < guide.steps.length; i++) {
     const s = guide.steps[i];
     const img = await resolver.resolveStep(s, i + 1, opts, guide);
+    const full = resolver.resolveStepFull ? await resolver.resolveStepFull(s, i + 1, opts, guide) : null;
     steps.push({
       index: i + 1,
       caption: s.caption,
       note: opts.includeNotes ? s.note : undefined,
       image: img ? { blob: img.blob, ext: img.ext, width: 0, height: 0 } : null,
+      fullImage: full ? { blob: full.blob, ext: full.ext, width: 0, height: 0 } : null,
       pageTitle: s.page?.title || '',
       pageUrl: s.page?.url || '',
       at: formatDate(s.createdAt),

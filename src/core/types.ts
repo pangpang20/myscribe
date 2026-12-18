@@ -20,7 +20,8 @@ export type Annotation =
   | { id: ID; type: 'rect'; rect: Rect; color: string; width: number }
   | { id: ID; type: 'spotlight'; rect: Rect; opacity: number }
   | { id: ID; type: 'arrow'; from: Pt; to: Pt; color: string }
-  | { id: ID; type: 'text'; at: Pt; text: string; color: string; fontSize: number; bg?: string };
+  | { id: ID; type: 'text'; at: Pt; text: string; color: string; fontSize: number; bg?: string }
+  | { id: ID; type: 'click'; at: Pt; radius: number; color: string };
 export type AnnotationType = Annotation['type'];
 
 export interface StepTarget {

@@ -8,6 +8,7 @@ import { createGuide, getGuide, putGuide } from '@/storage/guides';
 import { createVersion, pruneVersions } from '@/storage/versions';
 import { getSettings } from '@/storage/settings';
 import { buildStepFromMeta } from '@/capture/step';
+import { appendOrMergeStep } from '@/core/steps';
 import { newId } from '@/core/ids';
 import { textNodeToPlain } from '@/core/text';
 import type { RecordingSession, Step } from '@/core/types';
@@ -116,12 +117,15 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       const step = buildStepFromMeta({ draft: msg.draft, meta: msg, image, bmpWidth, bmpHeight, now: startedAt, lagMs: capturedAt - startedAt });
       const db = getDB();
       let index = 0;
+      let merged = false;
       await db.transaction('rw', db.guides, async () => {
         const g = await db.guides.get(session.guideId);
         if (!g) throw new Error('录制目标指南不存在');
-        g.steps.push(step); g.updatedAt = Date.now(); index = g.steps.length;
-        await db.guides.put(g);
+        const r = appendOrMergeStep(g, step, { now: Date.now(), windowMs: 5000 });
+        index = r.index; merged = r.merged;
+        await db.guides.put({ ...r.guide, updatedAt: Date.now() });
       });
+      if (merged) log('merged consecutive input step', index);
       const cur = await getSession();
       if (cur && cur.active && cur.sessionId === session.sessionId) { cur.stepCount = index; await setSession(cur); }
       await broadcastState({ index, caption: textNodeToPlain(step.caption), at: Date.now() });

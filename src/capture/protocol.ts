@@ -7,6 +7,8 @@ export interface ActionMessage {
   draft: ActionDraft;
   /** 目标元素 CSS 框（相对顶层视口） */
   rect?: { x: number; y: number; w: number; h: number };
+  /** 点击中心点 CSS 坐标（相对顶层视口），用于烘焙点击圈 */
+  point?: { x: number; y: number };
   targetMeta?: { selector: string; selectorKind: string; tag: string; role?: string; name?: string };
   /** 后台注入时用于检测重复安装（同一帧只安装一次） */
   frame?: 'top' | 'child';

@@ -23,6 +23,8 @@ test('录制真实操作：点击/输入/密码/下拉/勾选/空值/脱敏/回�
     await site.waitForTimeout(300);
 
     await site.click('#btn-new'); await site.waitForTimeout(650);
+    // 第一张截图写入后，录制控制台显示步骤缩略图
+    await expect.poll(async () => control.locator('.steps img.thumb').count(), { timeout: 12000 }).toBeGreaterThan(0);
     await site.fill('#username', '张三'); await site.locator('#username').blur(); await site.waitForTimeout(700);
     await site.fill('#password', 'P@ssw0rd-Secret!'); await site.locator('#password').blur(); await site.waitForTimeout(700);
     await site.selectOption('#city', '上海'); await site.waitForTimeout(650);
@@ -38,6 +40,8 @@ test('录制真实操作：点击/输入/密码/下拉/勾选/空值/脱敏/回�
     const texts = g.steps.map((s) => captionText(s.caption));
     console.log('STEPS:', JSON.stringify(texts));
     expect(texts.some((t) => t.includes('点击「新建用户」按钮'))).toBe(true);
+    const clickStep = g.steps.find((s) => captionText(s.caption).includes('点击「新建用户」按钮'))!;
+    expect(clickStep.annotations.some((a) => a.type === 'click')).toBe(true);
     expect(texts.some((t) => t.includes('在「用户名」中输入「张三」'))).toBe(true);
     expect(texts.some((t) => t.includes('在「密码」中输入密码'))).toBe(true);
     expect(texts.some((t) => t.includes('在「城市」下拉框中选择「上海」'))).toBe(true);

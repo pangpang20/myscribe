@@ -52,15 +52,15 @@ test('编辑器：改标题/文案、缩放、加标注、撤销重做、自动�
     await editor.mouse.down();
     await editor.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5, { steps: 5 });
     await editor.mouse.up();
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(1);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(2); // 自动点击圈 + 模糊
     // 切换马赛克再画一个
     await editor.locator('.tool', { hasText: '马赛克' }).click();
     await editor.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6); await editor.mouse.down(); await editor.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.75, { steps: 4 }); await editor.mouse.up();
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(2);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
     // 文字标注
     await editor.locator('.tool', { hasText: '文字' }).click();
     await editor.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.7);
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(4);
     // 自动保存
     await expect.poll(async () => captionText((await readGuides(editor)).find((g) => g.id === guideId)!.steps[0].caption)).toBeTruthy();
     await editor.waitForTimeout(2200);
@@ -68,7 +68,7 @@ test('编辑器：改标题/文案、缩放、加标注、撤销重做、自动�
     expect(g.title).toBe('账号创建流程（已编辑）');
     expect(captionText(g.steps[1].caption)).toBe('在「用户名」中输入「李四」（测试账号）');
     expect(g.steps[0].view.zoomLevel).toBe(1.5);
-    expect(g.steps[0].annotations.map((a) => a.type)).toEqual(['blur', 'mosaic', 'text']);
+    expect(g.steps[0].annotations.map((a) => a.type)).toEqual(['click', 'blur', 'mosaic', 'text']);
     expect(errs).toEqual([]);
     // 刷新后仍在（先等保存状态已保存）
     await expect(editor.locator('.save-state')).toContainText('已保存');
@@ -77,15 +77,15 @@ test('编辑器：改标题/文案、缩放、加标注、撤销重做、自动�
     await expect(editor.locator('.title-input')).toHaveValue('账号创建流程（已编辑）');
     await expect(editor.locator('.step-card').nth(1).locator('.caption')).toHaveText('在「用户名」中输入「李四」（测试账号）');
     await expect(editor.locator('.step-card').nth(0).locator('.zoom .zl')).toHaveText('1.50×');
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(4);
     // 撤销：删除文字标注 → Ctrl+Z 恢复
-    await editor.locator('.step-card').nth(0).locator('.ann-chip').nth(2).locator('.x').click();
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(2);
+    await editor.locator('.step-card').nth(0).locator('.ann-chip').nth(3).locator('.x').click();
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
     await editor.locator('.intro h1').click(); // 焦点离开输入框，Ctrl+Z 走编辑器撤销
     await editor.keyboard.press('Control+z');
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(4);
     await editor.keyboard.press('Control+Shift+z');
-    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(2);
+    await expect(editor.locator('.step-card').nth(0).locator('.ann-chip')).toHaveCount(3);
   } finally { await cleanup(ext); }
 });
 

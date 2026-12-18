@@ -47,11 +47,13 @@ export function renderHtmlDocument(model: ExportModel, images: Map<number, strin
   const toc = model.steps.map((s) => `<li><a href="#step-${s.index}">${s.index}. ${escapeHtml(plainOf(s.caption))}</a></li>`).join('');
   const stepsHtml = model.steps.map((s) => {
     const imgData = images.get(s.index);
-    const img = imgData ? `<div class="shot"><img src="${imgData}" alt="步骤 ${s.index}"></div>` : '';
+    const fullData = images.get(10000 + s.index);
+    const img = imgData ? `<div class="shot"><img src="${imgData}" alt="步骤 ${s.index} 局部放大"></div>` : '';
+    const full = fullData ? `<details class="fullshot"><summary>查看完整截图</summary><img src="${fullData}" alt="步骤 ${s.index} 完整截图"></details>` : '';
     const note = s.note ? `<div class="note">备注：${escapeHtml(s.note)}</div>` : '';
     const num = `<span class="num">${s.index}</span>`;
     const url = s.pageUrl ? `<div class="url">${escapeHtml(safeHref(s.pageUrl))}</div>` : '';
-    return `<section class="step" id="step-${s.index}">${num}<div class="body"><div class="cap">${textNodeToHtml(s.caption)}</div>${img}${note}${url}</div></section>`;
+    return `<section class="step" id="step-${s.index}">${num}<div class="body"><div class="cap">${textNodeToHtml(s.caption)}</div>${img}${full}${note}${url}</div></section>`;
   }).join('\n');
   const footer = model.showFooter ? `<footer>${escapeHtml(model.footerText)} · ${formatDate(model.exportedAt)}</footer>` : '';
   return `<!doctype html>
@@ -89,6 +91,7 @@ h1{font-size:32px;margin:8px 0;color:#111827}
 .cap code,.note code{background:#f3f4f6;border-radius:4px;padding:1px 5px;font-size:.92em}
 .cap a,.note a{color:__ACCENT__}
 .shot img{max-width:100%;height:auto;display:block;border-radius:10px;border:1px solid #e5e7eb;box-shadow:0 4px 14px rgba(15,23,42,.08)}
+.fullshot{margin-top:8px}.fullshot summary{cursor:pointer;color:__ACCENT__;font-size:13px}.fullshot img{max-width:100%;height:auto;display:block;border-radius:10px;border:1px solid #e5e7eb;margin-top:8px}
 .note{margin-top:10px;padding:10px 12px;background:#fffbeb;border-left:4px solid #f59e0b;border-radius:6px;color:#78350f;font-size:14px;white-space:pre-wrap}
 .url{margin-top:6px;color:#9ca3af;font-size:12px;word-break:break-all}
 footer{text-align:center;color:#9ca3af;font-size:12px;margin-top:34px}

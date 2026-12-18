@@ -138,8 +138,10 @@ function onSvgPointerDown(ev: PointerEvent) {
     if (!selectedAnnId.value) { emit('select-annotation', null); }
     return;
   }
-  if (t === 'text') {
-    const ann: Annotation = { id: newId(), type: 'text', at: { x: Math.round(pt.x), y: Math.round(pt.y) }, text: '说明文字', color: '#ffffff', fontSize: 16, bg: '#111827' };
+  if (t === 'text' || t === 'click') {
+    const ann: Annotation = t === 'click'
+      ? { id: newId(), type: 'click', at: { x: Math.round(pt.x), y: Math.round(pt.y) }, radius: 18, color: '#ff3b30' }
+      : { id: newId(), type: 'text', at: { x: Math.round(pt.x), y: Math.round(pt.y) }, text: '说明文字', color: '#ffffff', fontSize: 16, bg: '#111827' };
     emit('update-annotations', [...props.step.annotations, ann]);
     selectedAnnId.value = ann.id; emit('select-annotation', ann); tool.value = 'select';
     return;
@@ -155,7 +157,7 @@ function onSvgPointerMove(ev: PointerEvent) {
     const d = { x: pt.x - dragging.value.start.x, y: pt.y - dragging.value.start.y };
     const a = dragging.value.orig;
     if (a.type === 'arrow') updateAnn(a.id, { from: { x: a.from.x + d.x, y: a.from.y + d.y }, to: { x: a.to.x + d.x, y: a.to.y + d.y } } as Partial<Annotation>);
-    else if (a.type === 'text') updateAnn(a.id, { at: { x: a.at.x + d.x, y: a.at.y + d.y } } as Partial<Annotation>);
+    else if (a.type === 'text' || a.type === 'click') updateAnn(a.id, { at: { x: a.at.x + d.x, y: a.at.y + d.y } } as Partial<Annotation>);
     else updateAnn(a.id, { rect: { x: a.rect.x + d.x, y: a.rect.y + d.y, w: a.rect.w, h: a.rect.h } } as Partial<Annotation>);
   }
 }
@@ -220,8 +222,8 @@ function onFile(ev: Event) {
 }
 const dragRect = computed(() => (dragging.value?.kind === 'draw' ? normalizeRect(dragging.value.start, dragging.value.cur) : null));
 const dragArrow = computed(() => (dragging.value?.kind === 'draw' && currentTool.value === 'arrow' ? { from: dragging.value.start, to: dragging.value.cur } : null));
-const annColor = (a: Annotation) => (a.type === 'rect' || a.type === 'arrow') ? a.color : (a.type === 'text' ? '#22c55e' : '#2b5cff');
-const annLabel = (a: Annotation) => ({ blur: '模糊', mosaic: '马赛克', rect: '高亮框', spotlight: '聚光', arrow: '箭头', text: '文字' })[a.type];
+const annColor = (a: Annotation) => (a.type === 'rect' || a.type === 'arrow' || a.type === 'click') ? a.color : (a.type === 'text' ? '#22c55e' : '#2b5cff');
+const annLabel = (a: Annotation) => ({ blur: '模糊', mosaic: '马赛克', rect: '高亮框', spotlight: '聚光', arrow: '箭头', text: '文字', click: '点击圈' })[a.type];
 const actions: { v: Step['action']; t: string }[] = [
   { v: 'click', t: '点击' }, { v: 'input', t: '输入' }, { v: 'select', t: '下拉选择' }, { v: 'toggle', t: '勾选' }, { v: 'key', t: '按键' }, { v: 'scroll', t: '滚动' }, { v: 'navigate', t: '跳转' }, { v: 'manual', t: '手动' },
 ];
@@ -267,6 +269,10 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
               </template>
               <template v-else-if="a.type === 'arrow'">
                 <line :x1="a.from.x" :y1="a.from.y" :x2="a.to.x" :y2="a.to.y" :stroke="a.color" :stroke-width="Math.max(2, 3 * view.w / wrapW)" stroke-linecap="round" />
+              </template>
+              <template v-else-if="a.type === 'click'">
+                <circle :cx="a.at.x" :cy="a.at.y" :r="a.radius" fill="none" :stroke="a.color" :stroke-width="Math.max(2, a.radius * 0.2 * (view.w / wrapW))" />
+                <circle :cx="a.at.x" :cy="a.at.y" :r="Math.max(1, a.radius * 0.1)" :fill="a.color" />
               </template>
               <template v-else-if="a.type === 'text'">
                 <rect :x="a.at.x" :y="a.at.y" :width="Math.max(60, a.text.length * a.fontSize)" :height="a.fontSize * 1.6" rx="4" :fill="a.bg || '#111827'" opacity="0.85" />
@@ -315,6 +321,10 @@ onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
             <label>暗度</label><input type="range" min="0.2" max="0.85" step="0.05" :value="selectedAnn.opacity" @input="updateAnn(selectedAnn.id, { opacity: +($event.target as HTMLInputElement).value })">
           </template>
           <template v-else-if="selectedAnn.type === 'arrow'">
+            <label>颜色</label><input type="color" class="ms-color" :value="selectedAnn.color" @input="updateAnn(selectedAnn.id, { color: ($event.target as HTMLInputElement).value })">
+          </template>
+          <template v-else-if="selectedAnn.type === 'click'">
+            <label>半径</label><input type="range" min="8" max="80" :value="selectedAnn.radius" @input="updateAnn(selectedAnn.id, { radius: +($event.target as HTMLInputElement).value })">
             <label>颜色</label><input type="color" class="ms-color" :value="selectedAnn.color" @input="updateAnn(selectedAnn.id, { color: ($event.target as HTMLInputElement).value })">
           </template>
           <template v-else-if="selectedAnn.type === 'text'">
