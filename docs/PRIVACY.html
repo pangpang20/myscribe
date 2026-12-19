@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyScribe 隐私政策</title>
+<meta name="description" content="MyScribe 隐私政策：完全本地运行，不收集、不上传、不共享任何数据。">
+<style>
+:root{--accent:#2b5cff;--text:#111827;--muted:#4b5563;--line:#e5e7eb}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;color:var(--text);background:#f6f7fb;line-height:1.75}
+.wrap{max-width:820px;margin:0 auto;padding:36px 20px 70px;background:#fff;min-height:100vh}
+h1{font-size:28px;margin:0 0 6px}
+h2{font-size:20px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:8px 0}
+ul,ol{margin:8px 0;padding-left:24px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#f9fafb}
+code{background:#f3f4f6;padding:1px 6px;border-radius:5px;font-size:.92em}
+a{color:var(--accent)}
+.back{display:inline-block;margin-bottom:18px}
+</style></head>
+<body><div class="wrap">
+<a class="back" href="index.html">← 返回首页</a>
+<h1>MyScribe 隐私政策</h1><p><strong>最后更新：2026-12-18</strong></p><p>MyScribe 是一款完全在本地运行的 Chrome 扩展，用于录制网页操作、生成图文步骤文档并导出为 HTML / Word / Markdown / PDF。</p><h2>一句话总结</h2><p><strong>MyScribe 不收集、不上传、不共享任何数据。</strong> 所有内容（指南、截图、版本、设置）只保存在你本机浏览器的扩展本地存储中。</p><p>---</p><h2>1. 我们收集哪些数据</h2><p><strong>我们不收集任何数据。</strong></p><p>MyScribe 没有账号体系，没有服务器，没有分析统计，没有广告，没有崩溃上报，也不会向任何第三方服务发送请求。</p><h2>2. 数据存储在哪里</h2><table><tr><th>数据类型</th><th>存储位置</th><th>说明</th></tr><tr><td>指南（标题、描述、步骤文案、备注）</td><td>浏览器扩展本地 IndexedDB</td><td>仅本机</td></tr><tr><td>截图（PNG 图片）</td><td>浏览器扩展本地 IndexedDB</td><td>仅本机</td></tr><tr><td>版本历史快照</td><td>浏览器扩展本地 IndexedDB</td><td>仅本机</td></tr><tr><td>文件夹、合集页面（Pages）</td><td>浏览器扩展本地 IndexedDB</td><td>仅本机</td></tr><tr><td>应用设置</td><td>浏览器扩展本地存储</td><td>仅本机</td></tr></table><p>这些数据<strong>不会离开你的设备</strong>，也不会同步到云端。</p><h2>3. 密码与敏感信息</h2><ul><li>密码字段（<code>type="password"</code>、敏感 <code>autocomplete</code>）<strong>永远不会被记录</strong>：不采集输入值、不采集长度、不记录截图内容。</li><li>命中手机号、身份证号、银行卡号规则的输入，步骤文案只记录为“已脱敏”，并自动在截图对应区域添加模糊标注。</li><li>尽管如此，<strong>截图仍可能包含页面上原本可见的信息</strong>。导出或分享前请自行检查，必要时使用模糊 / 马赛克标注。</li></ul><h2>4. 权限用途</h2><table><tr><th>权限</th><th>用途</th></tr><tr><td><code>storage</code>、<code>unlimitedStorage</code></td><td>在本机保存指南、截图、版本与设置</td></tr><tr><td><code>scripting</code></td><td>仅在录制期间向当前页面注入采集脚本</td></tr><tr><td><code>tabs</code></td><td>识别当前标签页，用于录制与「重新截图」时定位目标页面</td></tr><tr><td><code>webNavigation</code></td><td>识别页面跳转，生成「跳转到某页面」步骤</td></tr><tr><td><code>sidePanel</code></td><td>提供录制控制台（浏览器侧边栏）</td></tr><tr><td><code>debugger</code></td><td><strong>仅在用户主动点击「导出 PDF」时</strong>，用于把导出页面渲染为 PDF 文件；不读取页面内容，不做其它调试，生成后立即断开</td></tr><tr><td>主机权限（所有网站）</td><td>录制需要：在任意网站上采集你的操作</td></tr></table><p>采集脚本<strong>只在录制期间注入</strong>，停止录制后立即注销。</p><h2>5. 第三方服务</h2><p>无。MyScribe 不加载任何远程脚本、字体或资源，运行期完全离线可用。</p><h2>6. 数据导出与删除</h2><ul><li><strong>导出</strong>：你主动导出的文件（HTML / Word / Markdown / PDF / 备份 zip）保存在你选择的位置，由你自行管理。</li><li><strong>删除</strong>：</li></ul><p>  - 删除单篇指南：在指南库中删除（会先进入回收站，可恢复）。</p><p>  - 清空回收站：彻底删除指南及其版本。</p><p>  - 清除全部数据：卸载扩展，或在 <code>chrome://extensions/</code> 中清除扩展数据。</p><p>  - 浏览器“清除浏览数据”时选择清除扩展数据，也会一并删除。</p><h2>7. 儿童隐私</h2><p>MyScribe 不收集任何个人信息，因此不涉及儿童个人信息。</p><h2>8. 变更</h2><p>隐私政策如有变更，会在仓库中更新并同步修改本页顶部的“最后更新”日期。</p><h2>9. 联系方式</h2><ul><li>源代码与问题反馈：https://github.com/pangpang20/myscribe</li><li>在线隐私政策：https://pangpang20.github.io/myscribe/PRIVACY.html</li></ul><h2>10. 开源协议</h2><p>MyScribe 基于 MIT 协议开源，详见仓库根目录的 <code>LICENSE</code>。</p>
+</div></body></html>

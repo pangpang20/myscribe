@@ -7,7 +7,8 @@
 - 支持导出 HTML / Word / Markdown / PDF
 - 默认中文界面
 
-> 设计文档：[docs/2026-12-18-myscribe-design.md](docs/2026-12-18-myscribe-design.md)  
+> 设计文档：[docs/2026-12-18-myscribe-design.md](docs/2026-12-18-myscribe-design.md)
+> 隐私政策：[PRIVACY.md](PRIVACY.md) · 在线版：https://pangpang20.github.io/myscribe/PRIVACY.html  
 > 会话记录：[agent_doc/sessions/2026-12-18-myscribe-design.md](agent_doc/sessions/2026-12-18-myscribe-design.md)
 
 ---
@@ -295,6 +296,12 @@ npm run compile      # wxt prepare + TypeScript 检查
 - 所有数据依赖浏览器本地存储，清除扩展数据前请先备份。
 
 ---
+
+## 隐私与发布
+
+- 隐私政策：[PRIVACY.md](PRIVACY.md)（在线版 https://pangpang20.github.io/myscribe/PRIVACY.html）
+- 项目主页：https://pangpang20.github.io/myscribe/
+- 本地运行，不联网、不收集数据
 
 ## Git
 
