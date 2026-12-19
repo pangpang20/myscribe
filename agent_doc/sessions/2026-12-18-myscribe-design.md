@@ -122,3 +122,17 @@
 - 新增「点击圈」标注工具（此前仅录制时自动生成）。
 - 「重新截取当前步骤」链路打通：编辑器点 ⟳ → 打开原页面 → 侧边栏出现「替换第 N 步截图」→ 后台按 windowId 抓图替换（此前用 tabId 导致 "No window with id"）；武装状态改用 chrome.storage.local 跨页面读取。
 - 验证：单测 115 个通过；E2E 10 个通过（新增文字/箭头标注交互与重新截图替换用例）；TypeScript 检查与构建通过。
+
+## 隐私政策与 GitHub Pages 发布
+
+- 新增 `PRIVACY.md`：说明不收集任何数据、数据仅存本机 IndexedDB、密码与敏感字段处理、各权限用途、无第三方服务、导出与删除方式、联系方式。
+- 新增 GitHub Pages 站点（发布目录 `docs/`）：
+  - 首页 `docs/index.html`：产品简介、能力列表、隐私摘要、权限用途表、安装步骤。
+  - 隐私政策 `docs/PRIVACY.html`：由 `PRIVACY.md` 转换生成（无脚本、无外链）。
+  - 图标 `docs/icon/*.png`。
+- 通过 GitHub API 启用 Pages（source: main 分支 /docs 目录，legacy 构建），并验证：
+  - https://pangpang20.github.io/myscribe/ 返回 200
+  - https://pangpang20.github.io/myscribe/PRIVACY.html 返回 200
+  - https://pangpang20.github.io/myscribe/icon/128.png 返回 200
+  - 页面内容校验通过（标题、隐私政策链接、仓库链接、图标引用、无 script 标签；隐私政策含权限表 14 行）。
+- Git 提交：`0bf04f4 docs: 新增隐私政策 PRIVACY.md 与 GitHub Pages 站点（首页 + 隐私政策）`。
