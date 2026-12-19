@@ -235,6 +235,25 @@ PDF 生成瞬间，Chrome 顶部可能短暂显示“正在调试此浏览器”
 
 每步的 API 信息显示在**完整截图下方**，并随 HTML / Word / Markdown / PDF 一起导出。
 
+### 噪声过滤
+
+默认过滤以下无业务价值的请求：
+
+- 静态资源（图片 / 字体 / CSS / 媒体 / source map）
+- 监控埋点：`/track`、`/analytics`、`/collect`、`/beacon`、`/metrics`、`/telemetry`、`/sentry` 等
+- 心跳 / 状态 / 轮询：`/health`、`/ping`、`/heartbeat`、`/status` 等
+- 预取 / 预加载：`/prefetch`、`/preload`
+- 第三方统计域名：Google Analytics、Sentry、Mixpanel、Clarity、Umeng、百度统计等
+- 本地开发热更新：`/@vite/client`、`/__webpack_hmr`、`/hot-update.*`、`/sockjs-node`
+- `OPTIONS` 预检请求
+- 滚动与输入文字步骤触发的请求（自动补全 / 搜索建议 / 懒加载）
+
+可在「指南库 → 设置与数据 → API 请求信息采集」中配置：
+
+- 启用 / 关闭默认噪声过滤
+- **自定义排除关键词**（URL 包含即忽略，逗号或换行分隔）
+- **只记录这些 URL 关键词**（白名单，留空表示不限制；黑白名单同时存在时黑名单优先）
+
 ### 隐私与安全
 
 - **默认脱敏**：键名命中 `password`、`pwd`、`token`、`secret`、`authorization`、`cookie`、`session`、`idCard`、`bankCard`、`phone` 等时，值一律替换为 `••••••`；`Authorization`、`Cookie` 等请求头同样脱敏；**URL 中的敏感 query 值也会脱敏**；嵌套 JSON 字符串会递归脱敏。

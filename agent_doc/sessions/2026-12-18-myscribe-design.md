@@ -149,3 +149,9 @@
   - debugger attach 会影响首个用户操作，改为「先注入采集脚本 → 再 attach → 等待 300ms」；
   - 响应晚于动作到达，停止录制时把未归属记录回填到有截图的步骤。
 - 验证：单测 131 个通过；E2E 11 个通过（新增 API 采集与导出脱敏用例）；TypeScript 检查与构建通过。
+
+## API 噪声过滤与自定义黑/白名单
+
+- 新增 `src/core/api-noise.ts`：默认噪声规则（埋点/心跳/预取/热更新/OPTIONS/静态资源/第三方统计域名）、用户自定义排除关键词（黑名单）、只记录关键词（白名单），黑名单优先。
+- `NetworkCollector` 接入过滤规则；`settings` 增加 `apiFilterDefaultRules` / `apiExcludeKeywords` / `apiIncludeKeywords`；设置页新增对应 UI。
+- 验证：单测 142 个通过（新增 9 个噪声规则单测）；E2E 13 个通过（新增真实站点噪声过滤用例）；TypeScript 检查与构建通过。

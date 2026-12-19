@@ -3,6 +3,7 @@ import {
   parseBody, parseQuery, scrubHeaders, scrubQuery, scrubUrl,
   type ApiRecord, type ApiPayloadInfo,
 } from '@/core/api-scrub';
+import { isNoiseRequest } from '@/core/api-noise';
 
 export interface NetworkCollectorOptions {
   /** 是否保留敏感值原样 */
@@ -13,6 +14,12 @@ export interface NetworkCollectorOptions {
   urlFilter?: string;
   /** 是否忽略静态资源（默认忽略） */
   ignoreStatic?: boolean;
+  /** 是否启用默认噪声过滤 */
+  defaultRules?: boolean;
+  /** 用户自定义排除关键词 */
+  excludeKeywords?: string;
+  /** 只记录包含这些关键词的 URL */
+  includeKeywords?: string;
   /** 当前步骤序号 */
   getStepIndex?: () => number;
   log?: (...a: unknown[]) => void;
@@ -103,22 +110,27 @@ export class NetworkCollector {
     return out;
   }
 
-  private shouldIgnore(url: string, mime?: string): boolean {
+  private shouldIgnore(url: string, mime?: string, method?: string): boolean {
     if (url.startsWith('chrome-extension://') || url.startsWith('devtools://') || url.startsWith('chrome://')) return true;
-    if (this.opts.ignoreStatic !== false) {
-      if (/\.(png|jpe?g|gif|webp|svg|ico|css|woff2?|ttf|mp4|webm|mp3)(\?|$)/i.test(url)) return true;
-      if (mime && /^(image|font|media)\//.test(mime)) return true;
-    }
     const filter = this.opts.urlFilter?.trim();
     if (filter && !url.includes(filter)) return true;
-    return false;
+    return isNoiseRequest({
+      url, mime, method,
+      options: {
+        defaultRules: this.opts.defaultRules,
+        ignoreStatic: this.opts.ignoreStatic,
+        excludeKeywords: this.opts.excludeKeywords,
+        includeKeywords: this.opts.includeKeywords,
+      },
+    });
   }
+
 
   private async onEvent(method: string, params: any): Promise<void> {
     if (method === 'Network.requestWillBeSent') {
       const req = params.request ?? {};
       const url = String(req.url ?? '');
-      if (!url || this.shouldIgnore(url)) return;
+      if (!url || this.shouldIgnore(url, undefined, String(req.method ?? 'GET'))) return;
       this.pending.set(params.requestId, {
         requestId: params.requestId,
         tabId: this.currentTabId,
@@ -134,7 +146,7 @@ export class NetworkCollector {
       const rec = this.pending.get(params.requestId);
       if (!rec) return;
       const resp = params.response ?? {};
-      if (this.shouldIgnore(rec.url, resp.mimeType)) { this.pending.delete(params.requestId); return; }
+      if (this.shouldIgnore(rec.url, resp.mimeType, rec.method)) { this.pending.delete(params.requestId); return; }
       let responseBody: ApiPayloadInfo | null = null;
       try {
         if (!this.bodyFetched.has(params.requestId)) {

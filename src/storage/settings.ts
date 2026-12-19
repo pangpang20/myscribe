@@ -10,6 +10,12 @@ export interface AppSettings {
   keepSensitiveApiValues: boolean;
   /** API 请求/响应体最大保留长度 */
   maxApiBodyLength: number;
+  /** 是否启用默认噪声过滤（埋点/心跳/预取/静态资源等） */
+  apiFilterDefaultRules: boolean;
+  /** 自定义排除关键词（逗号/换行分隔） */
+  apiExcludeKeywords: string;
+  /** 只记录包含这些关键词的 URL（逗号/换行分隔；空=不限制） */
+  apiIncludeKeywords: string;
   /** 截图编码质量 0.5~0.95 */
   screenshotQuality: number;
   /** 输入值自动脱敏规则 */
@@ -26,6 +32,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   captureApi: true,
   keepSensitiveApiValues: false,
   maxApiBodyLength: 8192,
+  apiFilterDefaultRules: true,
+  apiExcludeKeywords: '',
+  apiIncludeKeywords: '',
   screenshotQuality: 0.8,
   redact: { ...DEFAULT_REDACT },
   ignoreSelectors: '',

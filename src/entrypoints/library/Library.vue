@@ -236,6 +236,10 @@ async function createBlank() {
             <label class="chk"><input type="checkbox" v-model="settings.keepSensitiveApiValues" :disabled="!settings.captureApi"> 保留敏感值原样（密码 / token 等不再脱敏）</label>
             <p class="ms-hint" style="color:#b45309">仅在自己本机使用、且确认导出文件不会外传时才建议开启。</p>
             <div class="field"><label>请求/响应体最大保留长度（字节）</label><input type="number" min="512" max="200000" step="512" class="ms-input" v-model.number="settings.maxApiBodyLength"></div>
+            <label class="chk"><input type="checkbox" v-model="settings.apiFilterDefaultRules" :disabled="!settings.captureApi"> 启用默认噪声过滤（埋点 / 心跳 / 预取 / 静态资源 / OPTIONS）</label>
+            <div class="field"><label>自定义排除关键词（逗号或换行分隔，URL 包含即忽略）</label><textarea class="ms-textarea" rows="2" placeholder="/internal/, test.local" v-model="settings.apiExcludeKeywords"></textarea></div>
+            <div class="field"><label>只记录包含这些关键词的 URL（逗号或换行分隔，留空=不限制）</label><textarea class="ms-textarea" rows="2" placeholder="/api/, /graphql" v-model="settings.apiIncludeKeywords"></textarea></div>
+            <p class="ms-hint">白名单与黑名单同时存在时，黑名单优先。保存设置后重新开始录制生效。</p>
           </section>
 
           <section class="ms-card s-block">

@@ -228,6 +228,9 @@ async function startRecording(opts: { windowId?: number; tabId?: number }): Prom
     netCollector = new NetworkCollector({
       keepSensitive: settings.keepSensitiveApiValues,
       maxBodyLength: settings.maxApiBodyLength,
+      defaultRules: settings.apiFilterDefaultRules,
+      excludeKeywords: settings.apiExcludeKeywords,
+      includeKeywords: settings.apiIncludeKeywords,
       getStepIndex: () => currentStepIndex,
       log,
     });
@@ -256,6 +259,9 @@ async function pauseRecording(paused: boolean): Promise<RecordingSession | null>
       netCollector = new NetworkCollector({
         keepSensitive: settings.keepSensitiveApiValues,
         maxBodyLength: settings.maxApiBodyLength,
+        defaultRules: settings.apiFilterDefaultRules,
+        excludeKeywords: settings.apiExcludeKeywords,
+        includeKeywords: settings.apiIncludeKeywords,
         getStepIndex: () => currentStepIndex,
         log,
       });
