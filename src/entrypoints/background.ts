@@ -13,7 +13,7 @@ import { computeFocusRect } from '@/core/geometry';
 import { newId } from '@/core/ids';
 import { textNodeToPlain } from '@/core/text';
 import type { Guide, RecordingSession, Step } from '@/core/types';
-import type { ApiRecord } from '@/core/api-scrub';
+import { shouldAttachApiToStep, type ApiRecord } from '@/core/api-scrub';
 import { createRateLimiter } from '@/capture/queue';
 import { NetworkCollector } from '@/capture/network';
 import { CONTENT_SCRIPT_ID, isExtensionPage, type ActionMessage, type BgRequest, type BgResponse, type SessionPush, type StatePush, type ToastPush } from '@/capture/protocol';
@@ -126,7 +126,10 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       // 保证点击触发的请求（响应晚于动作）也能归到正确的步骤。
       if (netCollector) {
         const recs = netCollector.takeRecords();
-        if (recs.length) {
+        if (!shouldAttachApiToStep(step.action)) {
+          // 滚动 / 输入文字期间的请求属于噪声：直接丢弃，且不留给后续步骤
+          pendingApiRecords = [];
+        } else if (recs.length) {
           const prev = pendingApiRecords;
           pendingApiRecords = [];
           step.apiRecords = [...prev, ...recs];
@@ -164,7 +167,7 @@ async function backfillApiRecords(guideId: string, records: ApiRecord[]): Promis
   await db.transaction('rw', db.guides, async () => {
     const g = await db.guides.get(guideId);
     if (!g) return;
-    const withImage = g.steps.map((s, i) => ({ s, i })).filter((x) => !!x.s.image);
+    const withImage = g.steps.map((s, i) => ({ s, i })).filter((x) => !!x.s.image && shouldAttachApiToStep(x.s.action));
     if (!withImage.length) return;
     // 从最后一个有截图的步骤往前分配，每个步骤最多 8 条
     let cursor = withImage.length - 1;

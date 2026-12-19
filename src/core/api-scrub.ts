@@ -213,3 +213,11 @@ export function countMasked(record: ApiRecord): number {
   for (const p of record.responseBody?.params ?? []) if (p.value === MASK) n++;
   return n;
 }
+
+/**
+ * 是否把 API 记录绑定到该动作步骤。
+ * 滚动与输入文字会触发大量噪声请求（自动补全、搜索建议、懒加载），不记录。
+ */
+export function shouldAttachApiToStep(action: string): boolean {
+  return action !== 'input' && action !== 'scroll';
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  MASK, countMasked, flattenJson, isSensitiveKey, parseBody, parseQuery, scrubHeaders, scrubQuery, scrubUrl,
+  MASK, countMasked, flattenJson, isSensitiveKey, parseBody, parseQuery, scrubHeaders, scrubQuery, scrubUrl, shouldAttachApiToStep,
 } from '@/core/api-scrub';
 import { renderApiHtml, renderApiMarkdown, renderApiText, toEntries } from '@/export/api-block';
 import type { ApiRecord } from '@/core/api-scrub';
@@ -142,5 +142,17 @@ describe('嵌套 JSON 字符串脱敏', () => {
     expect(scrubUrl('https://a.test/x?user=u&password=secret')).not.toContain('secret');
     expect(scrubUrl('https://a.test/x?user=u&password=secret', true)).toContain('secret');
     expect(scrubUrl('https://a.test/x')).toBe('https://a.test/x');
+  });
+});
+
+describe('API 绑定动作过滤', () => {
+  it('滚动与输入文字不绑定 API 记录', () => {
+    expect(shouldAttachApiToStep('input')).toBe(false);
+    expect(shouldAttachApiToStep('scroll')).toBe(false);
+  });
+  it('点击、下拉、勾选、按键、跳转仍绑定 API 记录', () => {
+    for (const a of ['click', 'dblclick', 'select', 'toggle', 'key', 'navigate', 'manual']) {
+      expect(shouldAttachApiToStep(a)).toBe(true);
+    }
   });
 });
