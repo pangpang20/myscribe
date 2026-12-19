@@ -1,0 +1,190 @@
+import { newId } from '@/core/ids';
+import {
+  parseBody, parseQuery, scrubHeaders, scrubQuery, scrubUrl,
+  type ApiRecord, type ApiPayloadInfo,
+} from '@/core/api-scrub';
+
+export interface NetworkCollectorOptions {
+  /** 是否保留敏感值原样 */
+  keepSensitive?: boolean;
+  /** 响应体最大保留长度 */
+  maxBodyLength?: number;
+  /** 只采集包含该子串的 URL（为空则采集全部） */
+  urlFilter?: string;
+  /** 是否忽略静态资源（默认忽略） */
+  ignoreStatic?: boolean;
+  /** 当前步骤序号 */
+  getStepIndex?: () => number;
+  log?: (...a: unknown[]) => void;
+}
+
+interface PendingRequest {
+  requestId: string;
+  tabId?: number;
+  method: string;
+  url: string;
+  postData?: string;
+  headers?: Record<string, string>;
+  at: number;
+}
+
+/**
+ * 基于 chrome.debugger 的 CDP Network 采集器。
+ * 录制期间常驻 attach 到各网页标签，收集请求方法 / URL / 参数 / 请求体 / 响应体，绑定到对应步骤。
+ */
+export class NetworkCollector {
+  private attached = false;
+  /** 已附加的标签页：tabId → debuggee */
+  private targets = new Map<number, chrome.debugger.Debuggee>();
+  private pending = new Map<string, PendingRequest>();
+  private records: ApiRecord[] = [];
+  private listener: ((source: chrome.debugger.DebuggerSession, method: string, params?: object) => void) | null = null;
+  /** 已抓过 body 的 requestId，避免重复 */
+  private bodyFetched = new Set<string>();
+  /** 当前事件所属标签页 */
+  private currentTabId?: number;
+
+  constructor(private opts: NetworkCollectorOptions = {}) {}
+
+  get isAttached(): boolean { return this.attached; }
+  getRecords(): ApiRecord[] { return this.records; }
+  /** 已附加的标签页 id 列表 */
+  attachedTabs(): number[] { return [...this.targets.keys()]; }
+
+  /** 附加到标签页并开启 Network 域（可对多个标签分别调用） */
+  async attach(tabId: number): Promise<boolean> {
+    if (this.targets.has(tabId)) return true;
+    const target = { tabId };
+    try {
+      await chrome.debugger.attach(target, '1.3');
+    } catch (e) {
+      this.opts.log?.('network attach failed', String(e));
+      return false;
+    }
+    this.targets.set(tabId, target);
+    this.attached = true;
+    if (!this.listener) {
+      this.listener = (source, method, params) => {
+        // 只处理已附加标签页的事件
+        if (source.tabId !== undefined && !this.targets.has(source.tabId)) return;
+        this.currentTabId = source.tabId;
+        void this.onEvent(method, params as any);
+      };
+      chrome.debugger.onEvent.addListener(this.listener);
+    }
+    try {
+      await chrome.debugger.sendCommand(target, 'Network.enable', {});
+      await chrome.debugger.sendCommand(target, 'Network.setCacheDisabled', { cacheDisabled: true }).catch(() => undefined);
+      // 等待 Network 域生效，避免首个请求漏采
+      await new Promise((r) => setTimeout(r, 150));
+    } catch (e) {
+      this.opts.log?.('network enable failed', String(e));
+    }
+    this.opts.log?.('network collector attached', tabId);
+    return true;
+  }
+
+  /** 分离并停止采集 */
+  async detach(): Promise<void> {
+    if (this.listener) { chrome.debugger.onEvent.removeListener(this.listener); this.listener = null; }
+    for (const target of this.targets.values()) {
+      try { await chrome.debugger.detach(target); } catch { /* 已断开 */ }
+    }
+    this.targets.clear();
+    this.attached = false;
+    this.pending.clear();
+    this.bodyFetched.clear();
+  }
+
+  /** 取走并清空已采集的记录 */
+  takeRecords(): ApiRecord[] {
+    const out = this.records;
+    this.records = [];
+    return out;
+  }
+
+  private shouldIgnore(url: string, mime?: string): boolean {
+    if (url.startsWith('chrome-extension://') || url.startsWith('devtools://') || url.startsWith('chrome://')) return true;
+    if (this.opts.ignoreStatic !== false) {
+      if (/\.(png|jpe?g|gif|webp|svg|ico|css|woff2?|ttf|mp4|webm|mp3)(\?|$)/i.test(url)) return true;
+      if (mime && /^(image|font|media)\//.test(mime)) return true;
+    }
+    const filter = this.opts.urlFilter?.trim();
+    if (filter && !url.includes(filter)) return true;
+    return false;
+  }
+
+  private async onEvent(method: string, params: any): Promise<void> {
+    if (method === 'Network.requestWillBeSent') {
+      const req = params.request ?? {};
+      const url = String(req.url ?? '');
+      if (!url || this.shouldIgnore(url)) return;
+      this.pending.set(params.requestId, {
+        requestId: params.requestId,
+        tabId: this.currentTabId,
+        method: String(req.method ?? 'GET'),
+        url,
+        postData: typeof req.postData === 'string' ? req.postData : undefined,
+        headers: req.headers,
+        at: Date.now(),
+      });
+      return;
+    }
+    if (method === 'Network.responseReceived') {
+      const rec = this.pending.get(params.requestId);
+      if (!rec) return;
+      const resp = params.response ?? {};
+      if (this.shouldIgnore(rec.url, resp.mimeType)) { this.pending.delete(params.requestId); return; }
+      let responseBody: ApiPayloadInfo | null = null;
+      try {
+        if (!this.bodyFetched.has(params.requestId)) {
+          this.bodyFetched.add(params.requestId);
+          const target = rec.tabId !== undefined ? this.targets.get(rec.tabId) : undefined;
+          if (target) {
+            const body = await chrome.debugger.sendCommand(target, 'Network.getResponseBody', { requestId: rec.requestId }) as { body?: string; base64Encoded?: boolean };
+            const text = body?.base64Encoded ? safeDecodeBase64(body.body ?? '') : (body?.body ?? '');
+            responseBody = parseBody(text, { maxLength: this.opts.maxBodyLength, keepSensitive: this.opts.keepSensitive });
+          }
+        }
+      } catch (e) {
+        this.opts.log?.('get response body failed', String(e));
+        responseBody = null;
+      }
+      const { baseUrl, query } = parseQuery(rec.url);
+      const keep = !!this.opts.keepSensitive;
+      const requestBody = parseBody(rec.postData, { maxLength: this.opts.maxBodyLength, keepSensitive: keep });
+      const record: ApiRecord = {
+        id: newId(),
+        stepIndex: this.opts.getStepIndex?.() ?? 1,
+        method: rec.method,
+        // 存储层即脱敏：URL 中的敏感 query 值也不落库
+        url: scrubUrl(rec.url, keep),
+        baseUrl: scrubUrl(baseUrl, keep),
+        query: scrubQuery(query, keep),
+        requestHeaders: scrubHeaders(rec.headers, keep),
+        requestBody,
+        status: resp.status,
+        statusText: resp.statusText,
+        responseMime: resp.mimeType,
+        responseBody,
+        at: rec.at,
+        truncated: !!(requestBody?.truncated || responseBody?.truncated),
+      };
+      this.records.push(record);
+      this.pending.delete(params.requestId);
+      return;
+    }
+    if (method === 'Network.loadingFailed') {
+      this.pending.delete(params.requestId);
+    }
+  }
+}
+
+function safeDecodeBase64(s: string): string {
+  try {
+    const bin = atob(s);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  } catch { return ''; }
+}

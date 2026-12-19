@@ -13,7 +13,9 @@ import { computeFocusRect } from '@/core/geometry';
 import { newId } from '@/core/ids';
 import { textNodeToPlain } from '@/core/text';
 import type { Guide, RecordingSession, Step } from '@/core/types';
+import type { ApiRecord } from '@/core/api-scrub';
 import { createRateLimiter } from '@/capture/queue';
+import { NetworkCollector } from '@/capture/network';
 import { CONTENT_SCRIPT_ID, isExtensionPage, type ActionMessage, type BgRequest, type BgResponse, type SessionPush, type StatePush, type ToastPush } from '@/capture/protocol';
 
 const SESSION_KEY = 'myscribe.session';
@@ -87,6 +89,12 @@ async function storeScreenshot(dataUrl: string): Promise<NonNullable<Step['image
 
 // ---------------- 动作处理（串行 + 限速） ----------------
 let actionChain: Promise<void> = Promise.resolve();
+/** 录制期间的网络采集器（debugger 常驻 attach） */
+let netCollector: NetworkCollector | null = null;
+/** 当前正在写入的步骤序号（用于给 API 记录绑定步骤） */
+let currentStepIndex = 0;
+/** 尚未归入步骤的 API 记录（响应晚于动作到达时暂存） */
+let pendingApiRecords: ApiRecord[] = [];
 const limitCapture = createRateLimiter(2, 1000);
 
 function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): void {
@@ -113,6 +121,20 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
         } catch (e) { log('screenshot process failed', String(e)); }
       }
       const step = buildStepFromMeta({ draft: msg.draft, meta: msg, image, bmpWidth, bmpHeight, now: startedAt, lagMs: capturedAt - startedAt });
+      // 关联该步骤期间捕获的 API 记录
+      // 注意：网络响应是异步到达的，这里同时回收「上一阶段遗留 + 本阶段新增」的记录，
+      // 保证点击触发的请求（响应晚于动作）也能归到正确的步骤。
+      if (netCollector) {
+        const recs = netCollector.takeRecords();
+        if (recs.length) {
+          const prev = pendingApiRecords;
+          pendingApiRecords = [];
+          step.apiRecords = [...prev, ...recs];
+        } else if (pendingApiRecords.length) {
+          step.apiRecords = pendingApiRecords;
+          pendingApiRecords = [];
+        }
+      }
       const db = getDB();
       let index = 0;
       let merged = false;
@@ -126,11 +148,48 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       if (merged) log('merged consecutive input step', index);
       const cur = await getSession();
       if (cur && cur.active && cur.sessionId === session.sessionId) { cur.stepCount = index; await setSession(cur); }
+      currentStepIndex = index;
       await broadcastState({ index, caption: textNodeToPlain(step.caption), at: Date.now() });
     } catch (e) {
       log('onAction failed', String(e));
       await toast('记录步骤失败：' + String(e), 'error');
     }
+  });
+}
+
+/** 把 API 记录回填到指南最后若干个有截图的步骤（按时间就近匹配） */
+async function backfillApiRecords(guideId: string, records: ApiRecord[]): Promise<void> {
+  if (!records.length) return;
+  const db = getDB();
+  await db.transaction('rw', db.guides, async () => {
+    const g = await db.guides.get(guideId);
+    if (!g) return;
+    const withImage = g.steps.map((s, i) => ({ s, i })).filter((x) => !!x.s.image);
+    if (!withImage.length) return;
+    // 从最后一个有截图的步骤往前分配，每个步骤最多 8 条
+    let cursor = withImage.length - 1;
+    const perStep = 8;
+    for (const rec of records) {
+      // 找到时间上最接近且尚未分配满的步骤（rec.at 之后创建的有截图步骤）
+      let target = -1;
+      for (let k = cursor; k >= 0; k--) {
+        const item = withImage[k];
+        if (item.s.createdAt <= rec.at && (item.s.apiRecords?.length ?? 0) < perStep) { target = k; break; }
+      }
+      if (target < 0) {
+        // 没有更早的可用步骤 → 归给最后一个有截图的步骤
+        for (let k = withImage.length - 1; k >= 0; k--) {
+          if ((withImage[k].s.apiRecords?.length ?? 0) < perStep) { target = k; break; }
+        }
+      }
+      if (target < 0) continue;
+      const item = withImage[target];
+      const steps = [...g.steps];
+      steps[item.i] = { ...item.s, apiRecords: [...(item.s.apiRecords ?? []), rec] };
+      g.steps = steps;
+    }
+    g.updatedAt = Date.now();
+    await db.guides.put(g);
   });
 }
 
@@ -140,15 +199,43 @@ async function startRecording(opts: { windowId?: number; tabId?: number }): Prom
   if (existing && existing.active) return existing;
   let winId = opts.windowId;
   if (winId === undefined) winId = (await chrome.windows.getLastFocused()).id;
+  // 记录开始录制时的活动标签页：网络采集与「重新截图」都依赖它
+  let tabId = opts.tabId;
+  if (tabId === undefined) {
+    try {
+      const active = (await chrome.tabs.query({ active: true, windowId: winId }))[0]
+        ?? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+      tabId = active?.id ?? -1;
+    } catch { tabId = -1; }
+  }
   const g = await createGuide({ title: '未命名指南' });
   const session: RecordingSession = {
-    sessionId: newId(8), guideId: g.id, active: true, paused: false, windowId: winId!, tabId: opts.tabId ?? -1,
+    sessionId: newId(8), guideId: g.id, active: true, paused: false, windowId: winId!, tabId: tabId ?? -1,
     startedAt: Date.now(), lastSeq: 0, stepCount: 0,
   };
   await setSession(session);
   await ensureContentScripts();
+  const settings = await getSettings();
   const tabs = await chrome.tabs.query({});
+  // 先注入采集脚本（保证首个用户操作不会因为 debugger 附加而丢失）
   for (const t of tabs) if (t.id && t.url && !isExtensionPage(t.url)) await injectIntoTab(t.id);
+  // 再启动网络采集（debugger 常驻）：对所有普通网页标签页生效
+  if (settings.captureApi) {
+    currentStepIndex = 0;
+    netCollector = new NetworkCollector({
+      keepSensitive: settings.keepSensitiveApiValues,
+      maxBodyLength: settings.maxApiBodyLength,
+      getStepIndex: () => currentStepIndex,
+      log,
+    });
+    for (const t of tabs) {
+      if (t.id && t.url && !isExtensionPage(t.url) && /^https?:/i.test(t.url)) {
+        await netCollector.attach(t.id);
+      }
+    }
+    // 附加 debugger 会短暂影响页面交互，等待其稳定后再开始记录
+    await new Promise((r) => setTimeout(r, 300));
+  }
   await pushToTabs(session);
   await broadcastState();
   log('recording started', session.sessionId, session.guideId);
@@ -159,6 +246,19 @@ async function pauseRecording(paused: boolean): Promise<RecordingSession | null>
   const s = await getSession();
   if (!s || !s.active) return s;
   s.paused = paused;
+  if (paused && netCollector) { await netCollector.detach(); }
+  else if (!paused && !netCollector && s.tabId && s.tabId >= 0) {
+    const settings = await getSettings();
+    if (settings.captureApi) {
+      netCollector = new NetworkCollector({
+        keepSensitive: settings.keepSensitiveApiValues,
+        maxBodyLength: settings.maxApiBodyLength,
+        getStepIndex: () => currentStepIndex,
+        log,
+      });
+      await netCollector.attach(s.tabId);
+    }
+  }
   await setSession(s);
   await pushToTabs(s);
   await broadcastState();
@@ -200,6 +300,18 @@ async function stopRecording(openEditor: boolean): Promise<RecordingSession | nu
       }
     }
   } catch (e) { log('finalize failed', String(e)); }
+  // 停止时：把还没归属到步骤的 API 记录（响应晚于最后一个动作到达）回填到最后一个有截图的步骤
+  if (netCollector) {
+    const rest = netCollector.takeRecords();
+    if (rest.length) {
+      pendingApiRecords = [...pendingApiRecords, ...rest];
+      await backfillApiRecords(s.guideId, pendingApiRecords);
+    }
+    await netCollector.detach();
+    netCollector = null;
+  }
+  currentStepIndex = 0;
+  pendingApiRecords = [];
   await setSession(null);
   await pushToTabs(null);
   await unregisterContentScripts();

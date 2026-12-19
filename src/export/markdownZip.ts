@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { formatDate, safeZipName, type ExportModel } from './model';
 import { renderMarkdown, type MdStep } from './markdown';
+import { renderApiMarkdown } from './api-block';
 
 /** 导出 Markdown 压缩包：<标题>/README.md + images/step-01.webp …（相对路径，适配 Notion / GitHub / Typora） */
 export async function exportMarkdownZip(model: ExportModel): Promise<{ blob: Blob; fileName: string }> {
@@ -15,7 +16,8 @@ export async function exportMarkdownZip(model: ExportModel): Promise<{ blob: Blo
     if (s.image) zip.file(`${folderName}/${path}`, s.image.blob);
     if (s.fullImage) zip.file(`${folderName}/${fullPath}`, s.fullImage.blob);
     if (s.vectorSvg) zip.file(`${folderName}/images/step-${String(s.index).padStart(2, '0')}-vector.svg`, s.vectorSvg);
-    steps.push({ index: s.index, caption: s.caption, note: s.note, imagePath: s.image ? path : null, fullImagePath: s.fullImage ? fullPath : null, hasImage: !!s.image });
+    const apiMd = renderApiMarkdown(s.apiRecords ?? []);
+    steps.push({ index: s.index, caption: s.caption, note: s.note, imagePath: s.image ? path : null, fullImagePath: s.fullImage ? fullPath : null, hasImage: !!s.image, apiMarkdown: apiMd || undefined });
   }
   const { markdown } = renderMarkdown({
     title: model.title, description: model.description, author: model.author, createdAtText: formatDate(model.createdAt),

@@ -1,6 +1,7 @@
 import { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel, AlignmentType, ExternalHyperlink, BorderStyle, ShadingType } from 'docx';
 import type { Block, Span, TextNode } from '@/core/types';
 import { formatDate, type ExportModel, type ExportStep } from './model';
+import { renderApiText } from './api-block';
 
 const FONT_CN = 'Microsoft YaHei';
 const FONT_EN = 'Segoe UI';
@@ -113,6 +114,17 @@ export async function exportDocx(model: ExportModel, images: DocxImageInput[], c
     }
     if (s.note) {
       children.push(new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: `备注：${s.note}`, italics: true, size: 22, color: '78350F', font: DOCX_FONT })] }));
+    }
+    // API 请求信息（放在完整图之后）
+    if (s.apiRecords && s.apiRecords.length) {
+      const api = renderApiText(s.apiRecords);
+      children.push(new Paragraph({ spacing: { before: 160, after: 60 }, children: [new TextRun({ text: api.title, bold: true, size: 22, color: '374151', font: DOCX_FONT })] }));
+      for (const line of api.entries) {
+        children.push(new Paragraph({
+          spacing: { after: 20 }, indent: { left: 240 },
+          children: [new TextRun({ text: line, size: 18, color: '4B5563', font: { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: DOCX_FONT.eastAsia, cs: DOCX_FONT.cs } })],
+        }));
+      }
     }
   }
   if (model.showFooter) {

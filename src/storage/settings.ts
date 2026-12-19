@@ -4,6 +4,12 @@ import { DEFAULT_REDACT, type RedactSettings } from '@/core/redact';
 export interface AppSettings {
   /** 录制时是否记录滚动步骤 */
   recordScroll: boolean;
+  /** 是否采集 API 请求信息（需 debugger 权限，录制期间常驻） */
+  captureApi: boolean;
+  /** 是否保留 API 中的敏感值原样（默认关闭，只在本地自用时可开） */
+  keepSensitiveApiValues: boolean;
+  /** API 请求/响应体最大保留长度 */
+  maxApiBodyLength: number;
   /** 截图编码质量 0.5~0.95 */
   screenshotQuality: number;
   /** 输入值自动脱敏规则 */
@@ -17,6 +23,9 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   recordScroll: true,
+  captureApi: true,
+  keepSensitiveApiValues: false,
+  maxApiBodyLength: 8192,
   screenshotQuality: 0.8,
   redact: { ...DEFAULT_REDACT },
   ignoreSelectors: '',

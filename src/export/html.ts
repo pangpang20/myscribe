@@ -1,6 +1,7 @@
 import type { Block, Span, TextNode } from '@/core/types';
 import { escapeHtml } from '@/core/text';
 import { formatDate, type ExportModel } from './model';
+import { renderApiHtml } from './api-block';
 
 /** Span → 安全 HTML 行内片段（所有文本转义，链接仅允许 http/https） */
 export function spansToHtml(spans: Span[]): string {
@@ -50,10 +51,11 @@ export function renderHtmlDocument(model: ExportModel, images: Map<number, strin
     const fullData = images.get(10000 + s.index);
     const img = imgData ? `<div class="shot"><img src="${imgData}" alt="步骤 ${s.index} 局部放大"></div>` : '';
     const full = fullData ? `<details class="fullshot"><summary>查看完整截图</summary><img src="${fullData}" alt="步骤 ${s.index} 完整截图"></details>` : '';
+    const api = renderApiHtml(s.apiRecords ?? []);
     const note = s.note ? `<div class="note">备注：${escapeHtml(s.note)}</div>` : '';
     const num = `<span class="num">${s.index}</span>`;
     const url = s.pageUrl ? `<div class="url">${escapeHtml(safeHref(s.pageUrl))}</div>` : '';
-    return `<section class="step" id="step-${s.index}">${num}<div class="body"><div class="cap">${textNodeToHtml(s.caption)}</div>${img}${full}${note}${url}</div></section>`;
+    return `<section class="step" id="step-${s.index}">${num}<div class="body"><div class="cap">${textNodeToHtml(s.caption)}</div>${img}${full}${api}${note}${url}</div></section>`;
   }).join('\n');
   const footer = model.showFooter ? `<footer>${escapeHtml(model.footerText)} · ${formatDate(model.exportedAt)}</footer>` : '';
   return `<!doctype html>
@@ -91,6 +93,22 @@ h1{font-size:32px;margin:8px 0;color:#111827}
 .cap code,.note code{background:#f3f4f6;border-radius:4px;padding:1px 5px;font-size:.92em}
 .cap a,.note a{color:__ACCENT__}
 .shot img{max-width:100%;height:auto;display:block}
+.apiblock{margin-top:12px;border:1px solid #e5e7eb;border-radius:10px;background:#f9fafb;padding:12px 14px}
+.apiblock-t{font-weight:700;font-size:14px;color:#374151;margin-bottom:8px}
+.apirec{border-top:1px solid #e5e7eb;padding:8px 0}
+.apirec:first-of-type{border-top:0;padding-top:0}
+.apim{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.apimethod{background:#111827;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px}
+.apiurl{font-family:Consolas,Menlo,monospace;font-size:12px;color:#1f2937;word-break:break-all}
+.apiquery,.apibody{margin:4px 0}
+.apibody-t{font-size:12px;color:#6b7280;margin:4px 0 2px}
+.apip{font-family:Consolas,Menlo,monospace;font-size:12px;word-break:break-all;color:#374151}
+.apip i{color:#6b7280;font-style:normal}
+.apip b{font-weight:600;color:#111827}
+.apih summary{cursor:pointer;font-size:12px;color:#4b5563}
+.apih table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px}
+.apih th{text-align:left;width:30%;color:#6b7280;font-weight:600;padding:2px 6px;vertical-align:top;word-break:break-all}
+.apih td{padding:2px 6px;vertical-align:top;word-break:break-all}
 .fullshot{margin-top:8px}.fullshot summary{cursor:pointer;color:__ACCENT__;font-size:13px}.fullshot img{max-width:100%;height:auto;display:block;margin-top:8px}
 .note{margin-top:10px;padding:10px 12px;background:#fffbeb;border-left:4px solid #f59e0b;border-radius:6px;color:#78350f;font-size:14px;white-space:pre-wrap}
 .url{margin-top:6px;color:#9ca3af;font-size:12px;word-break:break-all}

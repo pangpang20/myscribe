@@ -136,3 +136,16 @@
   - https://pangpang20.github.io/myscribe/icon/128.png 返回 200
   - 页面内容校验通过（标题、隐私政策链接、仓库链接、图标引用、无 script 标签；隐私政策含权限表 14 行）。
 - Git 提交：`0bf04f4 docs: 新增隐私政策 PRIVACY.md 与 GitHub Pages 站点（首页 + 隐私政策）`。
+
+## API 请求信息采集（用户确认实现，不发布商店、不外传）
+
+- 新增 `src/core/api-scrub.ts`：敏感键名识别、query/请求头/请求体/响应体脱敏、嵌套 JSON 字符串递归脱敏、URL 敏感 query 脱敏。
+- 新增 `src/capture/network.ts`：基于 `chrome.debugger` CDP Network 域的采集器，支持多标签 attach、记录 Method/URL/Query/Payload/请求头/状态码/响应体；忽略静态资源与扩展自身请求。
+- 数据落库：`Step.apiRecords`；导出时归入 `ExportStep.apiRecords`，在**完整截图下方**以可折叠区块呈现（HTML）、Markdown 章节、Word 段落；PDF 复用同一 HTML 渲染。
+- 脱敏策略：存储层即脱敏（明文不落库），默认关闭「保留原值」；新增设置项 `captureApi` / `keepSensitiveApiValues` / `maxApiBodyLength`。
+- 关键修复：
+  - `startRecording` 原先未设置 `tabId`（恒为 -1），采集器从未启动；
+  - 用户从侧边栏开始录制时，活动标签页是扩展自身页面，改为对所有 http(s) 标签 attach；
+  - debugger attach 会影响首个用户操作，改为「先注入采集脚本 → 再 attach → 等待 300ms」；
+  - 响应晚于动作到达，停止录制时把未归属记录回填到有截图的步骤。
+- 验证：单测 131 个通过；E2E 11 个通过（新增 API 采集与导出脱敏用例）；TypeScript 检查与构建通过。

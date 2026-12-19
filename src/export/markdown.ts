@@ -23,7 +23,7 @@ export function blockToMd(b: Block): string {
 }
 export function textNodeToMd(n: TextNode): string { return n.blocks.map(blockToMd).join('\n\n'); }
 
-export interface MdStep { index: number; caption: TextNode; note?: string; imagePath: string | null; fullImagePath?: string | null; hasImage: boolean }
+export interface MdStep { index: number; caption: TextNode; note?: string; imagePath: string | null; fullImagePath?: string | null; hasImage: boolean; apiMarkdown?: string }
 export interface MdModel { title: string; description: string; author: string; createdAtText: string; steps: MdStep[] }
 
 export function renderMarkdown(m: MdModel): { markdown: string; imageFiles: { path: string; index: number }[] } {
@@ -47,6 +47,7 @@ export function renderMarkdown(m: MdModel): { markdown: string; imageFiles: { pa
       if (s.fullImagePath) { lines.push(`![步骤 ${s.index} 完整截图](${s.fullImagePath})`, ''); imageFiles.push({ path: s.fullImagePath, index: s.index }); }
     }
     if (s.note) lines.push(`> 备注：${inlineMd(s.note)}`, '');
+    if (s.apiMarkdown) lines.push(s.apiMarkdown, '');
   }
   return { markdown: lines.join('\n').replace(/\n+$/, '\n'), imageFiles };
 }

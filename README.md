@@ -226,6 +226,27 @@ PDF 生成瞬间，Chrome 顶部可能短暂显示“正在调试此浏览器”
 
 ---
 
+## API 请求信息采集（已实现）
+
+录制时可通过 `chrome.debugger`（CDP Network 域）捕获页面发出的网络请求，并按步骤记录：
+
+- Request：Method、完整 URL、Query 参数名与值、Payload 参数名与值、请求头
+- Response：状态码、Content-Type、响应体参数名与值
+
+每步的 API 信息显示在**完整截图下方**，并随 HTML / Word / Markdown / PDF 一起导出。
+
+### 隐私与安全
+
+- **默认脱敏**：键名命中 `password`、`pwd`、`token`、`secret`、`authorization`、`cookie`、`session`、`idCard`、`bankCard`、`phone` 等时，值一律替换为 `••••••`；`Authorization`、`Cookie` 等请求头同样脱敏；**URL 中的敏感 query 值也会脱敏**；嵌套 JSON 字符串会递归脱敏。
+- **存储层即脱敏**：脱敏后的内容才写入本地数据库与导出文件，明文不落盘。
+- 响应体超过设定长度会截断并标记。
+- 可在「指南库 → 设置与数据 → API 请求信息采集」中：
+  - 关闭采集（默认开启）
+  - 开启「保留敏感值原样」（仅在自己本机、确认不外传时使用）
+  - 调整请求/响应体最大保留长度
+
+> 录制期间 `debugger` 常驻，Chrome 顶部会持续显示调试提示条。
+
 ## 截图呈现：点击圈 + 局部放大图 + 完整图（已实现）
 
 当前版本已支持：

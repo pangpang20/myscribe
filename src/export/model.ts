@@ -1,4 +1,5 @@
 import type { ExportOptions, Guide, GuidePage, Step, TextNode } from '@/core/types';
+import type { ApiRecord } from '@/core/api-scrub';
 
 /** 归一化导出模型：所有格式导出器共用 */
 export interface ExportStep {
@@ -11,6 +12,8 @@ export interface ExportStep {
   fullImage: { blob: Blob; ext: 'webp' | 'png' | 'jpeg'; width: number; height: number } | null;
   /** 矢量标注层（SVG 字符串）；无截图为 null */
   vectorSvg: string | null;
+  /** 该步骤的 API 请求信息（已脱敏） */
+  apiRecords: ApiRecord[];
   pageTitle: string;
   pageUrl: string;
   at: string;
@@ -60,6 +63,7 @@ export async function buildExportModel(guide: Guide, opts: ExportOptions, resolv
       image: img ? { blob: img.blob, ext: img.ext, width: 0, height: 0 } : null,
       fullImage: full ? { blob: full.blob, ext: full.ext, width: 0, height: 0 } : null,
       vectorSvg: vector,
+      apiRecords: Array.isArray(s.apiRecords) ? s.apiRecords : [],
       pageTitle: s.page?.title || '',
       pageUrl: s.page?.url || '',
       at: formatDate(s.createdAt),

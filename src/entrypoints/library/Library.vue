@@ -230,6 +230,15 @@ async function createBlank() {
             <div class="field"><label>额外忽略的元素选择器（CSS，逗号分隔；元素加 data-myscribe-ignore 也会被忽略）</label><input class="ms-input" v-model="settings.ignoreSelectors" placeholder="例如 .ad-banner, #cookie-tip"></div>
           </section>
           <section class="ms-card s-block">
+            <h3>API 请求信息采集</h3>
+            <label class="chk"><input type="checkbox" v-model="settings.captureApi"> 录制时采集 API 请求信息</label>
+            <p class="ms-hint">使用 <code>debugger</code> 权限常驻监听网络请求，可记录 Method、URL、Query/Payload 参数名与值、请求头与响应体，并显示在每步完整截图下方。Chrome 顶部会持续显示调试提示。</p>
+            <label class="chk"><input type="checkbox" v-model="settings.keepSensitiveApiValues" :disabled="!settings.captureApi"> 保留敏感值原样（密码 / token 等不再脱敏）</label>
+            <p class="ms-hint" style="color:#b45309">仅在自己本机使用、且确认导出文件不会外传时才建议开启。</p>
+            <div class="field"><label>请求/响应体最大保留长度（字节）</label><input type="number" min="512" max="200000" step="512" class="ms-input" v-model.number="settings.maxApiBodyLength"></div>
+          </section>
+
+          <section class="ms-card s-block">
             <h3>输入脱敏（密码永远不记录值和截图原文）</h3>
             <label class="chk"><input type="checkbox" v-model="settings.redact.phone"> 手机号</label>
             <label class="chk"><input type="checkbox" v-model="settings.redact.idCard"> 身份证号</label>

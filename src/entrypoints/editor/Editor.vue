@@ -326,6 +326,22 @@ function ensureUnused() { void editingIndex; }
               <button v-for="t in tools" :key="t.v" class="tool" :class="{ on: activeTool === t.v }" @click="activeTool = t.v"><span class="ic">{{ t.i }}</span>{{ t.n }}</button>
             </div>
           </div>
+          <div class="ms-card block" v-if="selectedIndex >= 0 && guide.steps[selectedIndex] && (guide.steps[selectedIndex].apiRecords?.length ?? 0) > 0">
+            <h3>第 {{ selectedIndex + 1 }} 步 · API 请求信息（{{ guide.steps[selectedIndex].apiRecords?.length ?? 0 }}）</h3>
+            <div class="api-list">
+              <div v-for="r in guide.steps[selectedIndex].apiRecords" :key="r.id" class="api-item">
+                <div class="api-head"><span class="api-method">{{ r.method }}</span><span class="api-url" :title="r.url">{{ r.url }}</span></div>
+                <div v-if="r.status !== undefined" class="api-status">状态 {{ r.status }} {{ r.statusText || '' }}</div>
+                <div v-if="r.query?.length" class="api-sec">Query</div>
+                <div v-for="q in r.query || []" :key="'q' + q.name" class="api-p"><i>{{ q.name }}</i> = <b>{{ q.value }}</b></div>
+                <div v-if="r.requestBody?.params?.length" class="api-sec">请求参数</div>
+                <div v-for="pb in r.requestBody?.params || []" :key="'b' + pb.name" class="api-p"><i>{{ pb.name }}</i> = <b>{{ pb.value }}</b></div>
+                <div v-if="r.responseBody?.params?.length" class="api-sec">响应</div>
+                <div v-for="rb in r.responseBody?.params || []" :key="'r' + rb.name" class="api-p"><i>{{ rb.name }}</i> = <b>{{ rb.value }}</b></div>
+              </div>
+            </div>
+          </div>
+
           <div class="ms-card block" v-if="selectedIndex >= 0 && guide.steps[selectedIndex]">
             <h3>第 {{ selectedIndex + 1 }} 步</h3>
             <label>动作类型</label>
@@ -463,6 +479,16 @@ function ensureUnused() { void editingIndex; }
 .tool:hover { background: #f3f4f6; }
 .tool.on { background: var(--ms-accent); border-color: var(--ms-accent); color: #fff; }
 .tool.on .ic { color: #fff; }
+.api-list { display: flex; flex-direction: column; gap: 8px; }
+.api-item { border: 1px solid var(--ms-border); border-radius: 8px; padding: 8px; background: #f9fafb; font-size: 12px; }
+.api-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.api-method { background: #111827; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+.api-url { font-family: Consolas, Menlo, monospace; color: #1f2937; word-break: break-all; }
+.api-status { color: #6b7280; margin-top: 2px; }
+.api-sec { color: #6b7280; font-weight: 700; margin: 6px 0 2px; }
+.api-p { font-family: Consolas, Menlo, monospace; color: #374151; word-break: break-all; }
+.api-p i { color: #6b7280; font-style: normal; }
+.api-p b { color: #111827; font-weight: 600; }
 .hint-break { font-size: 12px; color: var(--ms-text-2); word-break: break-all; background: #f9fafb; padding: 6px 8px; border-radius: 6px; }
 .steps-col { flex: 1; min-width: 0; max-width: 860px; }
 .step-wrap { position: relative; }

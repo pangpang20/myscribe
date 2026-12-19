@@ -1,4 +1,5 @@
 /** MyScribe 核心数据模型（全部为可结构化克隆/可 JSON 序列化的纯数据） */
+import type { ApiRecord } from './api-scrub';
 
 export type ID = string;
 export interface Pt { x: number; y: number }
@@ -61,6 +62,8 @@ export interface Step {
   /** crop = 默认聚焦裁剪窗口（原图像素坐标）；zoomLevel ∈ [1,3]，以 crop 中心为锚再放大 */
   view: { crop: Rect; zoomLevel: number };
   annotations: Annotation[];
+  /** 该步骤期间捕获的 API 请求信息（已脱敏） */
+  apiRecords?: ApiRecord[];
   status?: 'needs-review';
 }
 
