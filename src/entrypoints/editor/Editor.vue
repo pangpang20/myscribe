@@ -194,6 +194,13 @@ async function doExport() {
   } catch (e) { exportError.value = String(e); }
   finally { exporting.value = false; exportProgress.value = ''; }
 }
+async function openReverse() {
+  if (!guide.value) return;
+  await ed.value?.flush();
+  const u = new URL(chrome.runtime.getURL('reverse.html'));
+  u.searchParams.set('id', guide.value.id);
+  await chrome.tabs.create({ url: u.toString(), active: true });
+}
 function previewInTab() {
   if (!guide.value) return;
   const u = new URL(chrome.runtime.getURL('export.html'));
@@ -284,6 +291,7 @@ function ensureUnused() { void editingIndex; }
         <button class="ms-btn ghost icon sm" title="重做 (Ctrl+Shift+Z)" :disabled="!ed.canRedo" @click="redo">↷</button>
         <button class="ms-btn sm" @click="openVersions">版本历史</button>
         <button class="ms-btn sm" @click="previewInTab">预览</button>
+        <button class="ms-btn sm" @click="openReverse">逆向分析</button>
         <button class="ms-btn primary sm" @click="exportOpen = true">导出</button>
         <span class="menu-wrap">
           <button class="ms-btn ghost icon sm" title="更多" @click="menuOpen = !menuOpen">⋯</button>

@@ -47,6 +47,7 @@ async function loadAll() {
 onMounted(loadAll);
 
 async function openGuide(g: Guide) { await openTab(extUrl('editor.html?id=' + encodeURIComponent(g.id))); }
+async function openReverse() { await openTab(extUrl('reverse.html')); }
 async function toggleFav(g: Guide) { await patchGuide(g.id, { favorite: !g.favorite }); await loadAll(); }
 async function dup(g: Guide) { const c = await duplicateGuide(g.id); await loadAll(); if (c) flash('已创建副本：' + c.title); }
 async function move(g: Guide, ev: Event) {
@@ -136,6 +137,7 @@ async function createBlank() {
         <button :class="{ on: view === 'pages' }" @click="setView('pages')">🗂 页面 Pages <span class="cnt">{{ pages.length }}</span></button>
         <button :class="{ on: view === 'trash' }" @click="setView('trash')">🗑 回收站 <span class="cnt">{{ trashed.length }}</span></button>
         <button :class="{ on: view === 'settings' }" @click="setView('settings')">⚙ 设置与数据</button>
+        <button @click="openReverse">🔎 逆向分析</button>
       </nav>
       <div class="sec">
         <div class="sec-h">文件夹</div>
@@ -158,6 +160,7 @@ async function createBlank() {
             <input class="ms-input search" v-model="query" placeholder="搜索标题或描述…">
             <select class="ms-select sort" v-model="sortBy"><option value="updated">最近修改</option><option value="title">名称</option></select>
             <button class="ms-btn sm" @click="createBlank">＋ 新建空白指南</button>
+            <button class="ms-btn sm" @click="openReverse">🔎 逆向分析</button>
           </template>
         </header>
 
