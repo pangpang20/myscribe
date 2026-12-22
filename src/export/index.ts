@@ -1,6 +1,7 @@
 import type { ExportOptions, Guide } from '@/core/types';
 import { buildExportModel, blobToDataUrl, sanitizeFileName, timestampSlug, type ExportModel, type ImageResolver } from './model';
-import { renderHtmlDocument } from './html';
+import { renderHtmlDocument, renderHtmlDocumentParts } from './html';
+import { planHtmlImages, createBrowserImageEncoder, htmlToBlobParts } from './imageParts';
 import { exportMarkdownZip } from './markdownZip';
 import { exportDocx } from './docx';
 
@@ -12,14 +13,17 @@ export interface ExportDeps extends ImageResolver {
 }
 
 export async function exportHtml(model: ExportModel, deps: Partial<ExportDeps> = {}): Promise<ExportedFile> {
-  const images = new Map<number, string>();
-  if (model.coverBlob) images.set(0, await blobToDataUrl(model.coverBlob));
-  for (const s of model.steps) {
-    if (s.image) images.set(s.index, await blobToDataUrl(s.image.blob));
-    if (s.fullImage) images.set(10000 + s.index, await blobToDataUrl(s.fullImage.blob));
-  }
-  const html = renderHtmlDocument(model, images);
-  return { blob: new Blob([html], { type: 'text/html;charset=utf-8' }), fileName: `${sanitizeFileName(model.title)}.html`, mime: 'text/html' };
+  const log = (...a: unknown[]) => console.log('[myscribe][export]', ...a);
+  const plan = await planHtmlImages(
+    { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
+    { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
+    { log },
+  );
+  const omitFullShots = plan.omittedFullCount > 0;
+  const { prefix, parts, suffix } = renderHtmlDocumentParts(model, plan.images, omitFullShots);
+  const blobParts = htmlToBlobParts(prefix, parts, suffix);
+  log(`html document: ${blobParts.length} parts, ~${Math.round((plan.estimatedHtmlBytes + 20000) / 1024 / 1024)}MB`);
+  return { blob: new Blob(blobParts, { type: 'text/html;charset=utf-8' }), fileName: `${sanitizeFileName(model.title)}.html`, mime: 'text/html' };
 }
 
 export async function exportMarkdown(model: ExportModel): Promise<ExportedFile> {

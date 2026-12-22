@@ -36,7 +36,7 @@ function plainOf(n: TextNode): string {
 function safeHref(u: string): string { return /^https?:\/\//i.test(u) ? u : '#'; }
 
 /** 自包含 HTML 导出。images：key 0 = 封面，key N = 第 N 步；value 为 data URL。产出无 <script>、无外链的完整文档。 */
-export function renderHtmlDocument(model: ExportModel, images: Map<number, string>, opts: { forPrint?: boolean } = {}): string {
+export function renderHtmlDocument(model: ExportModel, images: Map<number, string>, opts: { forPrint?: boolean } = {}, omitFullShots = false): string {
   const accent = safeAccent(model.accentColor);
   const title = escapeHtml(model.title);
   const desc = escapeHtml(model.description);
@@ -50,7 +50,7 @@ export function renderHtmlDocument(model: ExportModel, images: Map<number, strin
     const imgData = images.get(s.index);
     const fullData = images.get(10000 + s.index);
     const img = imgData ? `<div class="shot"><img src="${imgData}" alt="步骤 ${s.index} 局部放大"></div>` : '';
-    const full = fullData ? `<details class="fullshot"><summary>查看完整截图</summary><img src="${fullData}" alt="步骤 ${s.index} 完整截图"></details>` : '';
+    const full = !omitFullShots && fullData ? `<details class="fullshot"><summary>查看完整截图</summary><img src="${fullData}" alt="步骤 ${s.index} 完整截图"></details>` : '';
     const api = renderApiHtml(s.apiRecords ?? []);
     const note = s.note ? `<div class="note">备注：${escapeHtml(s.note)}</div>` : '';
     const num = `<span class="num">${s.index}</span>`;
@@ -123,3 +123,49 @@ footer{text-align:center;color:#9ca3af;font-size:12px;margin-top:34px}
   @page{size:A4;margin:14mm}
 }
 `;
+
+
+/**
+ * 与 renderHtmlDocument 内容等价的分段版本：每一步单独成段，调用方把段落直接传给 new Blob(parts)。
+ * 避免把几百 MB 图片 base64 拼成一个 V8 字符串导致 RangeError: Invalid string length。
+ */
+export function renderHtmlDocumentParts(
+  model: ExportModel,
+  images: Map<number, string>,
+  omitFullShots = false,
+): { prefix: string; parts: string[]; suffix: string } {
+  const accent = safeAccent(model.accentColor);
+  const title = escapeHtml(model.title);
+  const desc = escapeHtml(model.description);
+  const metaBits: string[] = [];
+  if (model.author) metaBits.push(`作者：${escapeHtml(model.author)}`);
+  metaBits.push(`创建于 ${formatDate(model.createdAt)}`);
+  metaBits.push(`共 ${model.steps.length} 步`);
+  const cover = images.get(0) ? `<img class="cover" src="${images.get(0)}" alt="封面">` : '';
+  const toc = model.steps.map((s) => `<li><a href="#step-${s.index}">${s.index}. ${escapeHtml(plainOf(s.caption))}</a></li>`).join('');
+  const prefix = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>${CSS.replaceAll('__ACCENT__', accent)}</style>
+</head><body>
+<main class="page">
+<header class="hero">${cover}<h1>${title}</h1>${desc ? `<p class="desc">${desc}</p>` : ''}<div class="meta">${metaBits.join(' · ')}</div></header>
+<nav class="toc"><h2>目录</h2><ol>${toc}</ol></nav>
+<div class="steps">`;
+  const parts = model.steps.map((s) => {
+    const imgData = images.get(s.index);
+    const fullData = images.get(10000 + s.index);
+    const img = imgData ? `<div class="shot"><img src="${imgData}" alt="步骤 ${s.index} 局部放大"></div>` : '';
+    const full = !omitFullShots && fullData ? `<details class="fullshot"><summary>查看完整截图</summary><img src="${fullData}" alt="步骤 ${s.index} 完整截图"></details>` : '';
+    const api = renderApiHtml(s.apiRecords ?? []);
+    const note = s.note ? `<div class="note">备注：${escapeHtml(s.note)}</div>` : '';
+    const num = `<span class="num">${s.index}</span>`;
+    const url = s.pageUrl ? `<div class="url">${escapeHtml(safeHref(s.pageUrl))}</div>` : '';
+    return `<section class="step" id="step-${s.index}">${num}<div class="body"><div class="cap">${textNodeToHtml(s.caption)}</div>${img}${full}${api}${note}${url}</div></section>`;
+  });
+  const footer = model.showFooter ? `<footer>${escapeHtml(model.footerText)} · ${formatDate(model.exportedAt)}</footer>` : '';
+  const suffix = `</div>
+${footer}
+</main></body></html>`;
+  return { prefix, parts, suffix };
+}
