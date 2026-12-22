@@ -7,7 +7,7 @@ import type { ApiRecord } from '@/core/api-scrub';
 
 describe('敏感键名识别', () => {
   it('命中常见敏感键', () => {
-    for (const k of ['password', 'pwd', 'token', 'accessToken', 'Authorization', 'cookie', 'sessionId', 'idCard', 'bankCard', 'phone', 'mobile']) {
+    for (const k of ['password', 'pwd', 'token', 'accessToken', 'Authorization', 'cookie', 'sessionId', 'idCard', 'bankCard', 'phone', 'mobile', 'accountName', 'apiKeyName', 'question', 'answer', 'prompt', 'messages', 'content', 'title']) {
       expect(isSensitiveKey(k)).toBe(true);
     }
     expect(isSensitiveKey('username')).toBe(false);
@@ -41,6 +41,23 @@ describe('请求体解析', () => {
     expect(token.value).toBe(MASK);
     const user = info!.params.find((p) => p.name === 'user')!;
     expect(user.value).toBe('zhangsan');
+  });
+  it('用量统计响应中的账号名、API Key 名与提问内容被脱敏', () => {
+    const raw = JSON.stringify({
+      total: 147,
+      items: [{
+        id: 'u_1', source: '/v1/responses', model: 'hy4std', question: 'AI Trio是啥意思，改个合适的名字',
+        accountId: 'acct_123', accountName: '陈云亮-02', apiKeyId: 'c286c321', apiKeyName: 'codex',
+        promptTokens: 156075, completionTokens: 338, totalTokens: 156413,
+      }],
+    });
+    const info = parseBody(raw)!;
+    expect(info.params.find((p) => p.name === 'items[0].question')!.value).toBe(MASK);
+    expect(info.params.find((p) => p.name === 'items[0].accountName')!.value).toBe(MASK);
+    expect(info.params.find((p) => p.name === 'items[0].apiKeyName')!.value).toBe(MASK);
+    expect(info.params.find((p) => p.name === 'items[0].accountId')!.value).toBe(MASK);
+    expect(info.params.find((p) => p.name === 'items[0].apiKeyId')!.value).toBe(MASK);
+    expect(info.params.find((p) => p.name === 'total')!.value).toBe('147');
   });
   it('表单解析', () => {
     const info = parseBody('user=zhang&password=secret');

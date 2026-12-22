@@ -46,6 +46,8 @@ export const SENSITIVE_KEYS = [
   'apikey', 'api_key', 'private_key', 'signature', 'sign', 'salt', 'credential', 'credentials',
   'idcard', 'id_card', 'idnumber', 'identity', 'bankcard', 'bank_card', 'cardno', 'card_no',
   'phone', 'mobile', 'tel', 'telephone',
+  // 账号/API Key 标识、用户输入与模型回答内容
+  'accountid', 'accountname', 'apikeyid', 'apikeyname', 'question', 'answer', 'prompt', 'completion', 'messages', 'content', 'text', 'title',
 ];
 
 /** 默认敏感请求头 */

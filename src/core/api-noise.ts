@@ -28,6 +28,9 @@ export const DEFAULT_EXCLUDE_PATTERNS: string[] = [
   '/@vite/client', '/__webpack_hmr', '/hot-update.', '/sockjs-node', '/.well-known/',
   // 调试资源
   '.map',
+  // 本机大模型 / 开发工具用量统计（不属于被录制网页的业务 API）
+  '127.0.0.1:3800/api/usage', 'localhost:3800/api/usage',
+  '127.0.0.1:3800/api/', 'localhost:3800/api/',
 ];
 
 /** OPTIONS 预检不记录 */

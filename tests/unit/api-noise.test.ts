@@ -16,6 +16,9 @@ describe('默认噪声规则', () => {
       'https://a.test/prefetch/data', 'https://a.test/@vite/client',
       'https://www.google-analytics.com/collect', 'https://o123.sentry.io/api/1/store/',
       'https://hm.baidu.com/hm.gif', 'https://cdn.test/app.js.map',
+      'http://127.0.0.1:3800/api/usage?from=1&limit=50&offset=0',
+      'http://localhost:3800/api/usage',
+      'http://127.0.0.1:3800/api/other',
     ];
     for (const url of urls) expect(isNoiseRequest({ url })).toBe(true);
     expect(DEFAULT_EXCLUDE_PATTERNS.length).toBeGreaterThan(10);
