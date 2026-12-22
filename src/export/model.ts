@@ -122,12 +122,15 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
       r.readAsDataURL(blob);
     });
   }
-  // 无 FileReader 环境（Node 单测）：手工拼 data URL
+  // 无 FileReader 环境（Node 单测）：分块拼 base64，避免逐字节拼出超大字符串触发 RangeError
   const buf = await blob.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(bin)}`;
+  const chunks: string[] = [];
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + CHUNK))));
+  }
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(chunks.join(''))}`;
 }
 
 export async function blobToBytes(blob: Blob): Promise<Uint8Array> {
