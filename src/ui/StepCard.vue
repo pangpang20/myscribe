@@ -5,6 +5,7 @@ import type { Annotation, AnnotationType, Pt, Step } from '@/core/types';
 import { bakeGeometry, bakeStepImage } from '@/render/bake';
 import { clamp, effectiveViewRect, normalizeRect, rectsIntersect } from '@/core/geometry';
 import { getBlob } from '@/storage/blobs';
+import { VisibleBaker } from '@/render/visibleBaker';
 import { newId } from '@/core/ids';
 import { textNodeToPlain, textNodeFromString } from '@/core/text';
 
@@ -29,10 +30,38 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 const wrapRef = ref<HTMLDivElement | null>(null);
 const wrapW = ref(400);
 let ro: ResizeObserver | null = null;
+let io: IntersectionObserver | null = null;
+const cardLog = (...a: unknown[]) => console.log('[myscribe][stepcard]', props.index, ...a);
+/** 离屏时清空 canvas backing store，立即释放全尺寸位图 */
+function releaseCanvas() {
+  const cv = canvasRef.value;
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+  cv.width = 0; cv.height = 0;
+}
+/** 仅可见卡片烘焙：长文档（900+ 步）不会同时持有上千张全尺寸位图 */
+let bakerTimer: ReturnType<typeof setTimeout> | null = null;
+const baker = new VisibleBaker({
+  render: () => renderCanvas(),
+  release: releaseCanvas,
+  schedule: (ms) => { bakerTimer = setTimeout(() => { bakerTimer = null; void baker.fire(); }, ms); },
+  cancel: () => { if (bakerTimer) { clearTimeout(bakerTimer); bakerTimer = null; } },
+  log: cardLog,
+});
+
 onMounted(() => {
   if (wrapRef.value && typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver((es) => { const w = es[0]?.contentRect.width ?? wrapRef.value?.clientWidth ?? 0; if (w > 0) wrapW.value = w; });
     ro.observe(wrapRef.value);
+  }
+  if (wrapRef.value && typeof IntersectionObserver !== 'undefined') {
+    io = new IntersectionObserver((es) => {
+      if (es[0]?.isIntersecting) baker.enter(); else baker.leave();
+    }, { rootMargin: '400px' });
+    io.observe(wrapRef.value);
+  } else {
+    baker.enter(); // 无 IntersectionObserver（测试/老环境）退化为原行为
   }
 });
 const baking = ref(false);
@@ -50,12 +79,10 @@ const view = computed(() => geo.value?.view ?? { x: 0, y: 0, w: 1, h: 1 });
 const selectedAnn = computed(() => props.step.annotations.find((a) => a.id === selectedAnnId.value) ?? null);
 const hasImage = computed(() => !!props.step.image);
 
-let renderSeq = 0;
-let timer: ReturnType<typeof setTimeout> | null = null;
-async function renderCanvas() {
+async function renderCanvas(): Promise<void> {
   const step = props.step;
   if (!step.image) return;
-  const seq = ++renderSeq;
+  const seq = baker.currentSeq;
   baking.value = true; bakeError.value = '';
   try {
     const rec = await getBlob(step.image.blobId);
@@ -63,25 +90,23 @@ async function renderCanvas() {
     const out = await bakeStepImage(rec.blob, step.image.width, step.image.height, step.view, step.annotations, {
       mime: 'image/webp', quality: 0.9, stepNumber: undefined, accentColor: props.accentColor,
     });
-    if (seq !== renderSeq) return;
+    if (seq !== baker.currentSeq || !baker.isVisible) return;
     const bmp = await createImageBitmap(out.blob);
-    const cv = canvasRef.value;
-    if (cv) {
-      if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; }
-      const ctx = cv.getContext('2d');
-      if (ctx) { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0); }
-    }
-    bmp.close?.();
+    try {
+      if (seq !== baker.currentSeq || !baker.isVisible) return;
+      const cv = canvasRef.value;
+      if (cv) {
+        if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; }
+        const ctx = cv.getContext('2d');
+        if (ctx) { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0); }
+      }
+    } finally { bmp.close?.(); }
   } catch (e) { bakeError.value = String(e); }
-  finally { if (seq === renderSeq) baking.value = false; }
-}
-function scheduleRender() {
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => { timer = null; void renderCanvas(); }, 60);
+  finally { if (seq === baker.currentSeq) baking.value = false; }
 }
 watch(
   () => [props.step.id, props.step.image?.blobId, JSON.stringify(props.step.view), JSON.stringify(props.step.annotations)],
-  async () => { await nextTick(); scheduleRender(); },
+  async () => { await nextTick(); baker.request(); },
   { immediate: true },
 );
 watch(() => props.step.id, () => { selectedAnnId.value = null; });
@@ -266,7 +291,7 @@ const annLabel = (a: Annotation) => ({ blur: '模糊', mosaic: '马赛克', rect
 const actions: { v: Step['action']; t: string }[] = [
   { v: 'click', t: '点击' }, { v: 'input', t: '输入' }, { v: 'select', t: '下拉选择' }, { v: 'toggle', t: '勾选' }, { v: 'key', t: '按键' }, { v: 'scroll', t: '滚动' }, { v: 'navigate', t: '跳转' }, { v: 'manual', t: '手动' },
 ];
-onBeforeUnmount(() => { if (timer) clearTimeout(timer); ro?.disconnect(); });
+onBeforeUnmount(() => { baker.leave(); io?.disconnect(); ro?.disconnect(); });
 </script>
 
 <template>
