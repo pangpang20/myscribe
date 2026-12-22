@@ -1,6 +1,9 @@
 import type { ExportOptions, Guide, GuidePage, Step, TextNode } from '@/core/types';
 import type { ApiRecord } from '@/core/api-scrub';
 
+/** 有界并发：并行烘焙的 Worker 数量上限（可由调用方覆盖；Node/测试环境走 1 路主线程） */
+export const DEFAULT_EXPORT_CONCURRENCY = 4;
+
 /** 归一化导出模型：所有格式导出器共用 */
 export interface ExportStep {
   index: number;
@@ -41,6 +44,11 @@ export interface ImageResolver {
   resolveStepFull?(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{ blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null>;
   resolveVector?(step: Step, index: number, guide: Guide): string | null;
   resolveCover(guide: Guide): Promise<{ blob: Blob; ext: string } | null>;
+  /** 一次任务烘焙聚焦图与完整图（Worker 批量调用，避免两次串行等待） */
+  resolveStepBatch?(step: Step, index: number, opts: ExportOptions, guide: Guide): Promise<{
+    image: { blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null;
+    fullImage: { blob: Blob; ext: 'webp' | 'png' | 'jpeg' } | null;
+  }>;
 }
 
 export function formatDate(ts: number): string {
@@ -49,26 +57,49 @@ export function formatDate(ts: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export async function buildExportModel(guide: Guide, opts: ExportOptions, resolver: ImageResolver): Promise<ExportModel> {
-  const steps: ExportStep[] = [];
-  for (let i = 0; i < guide.steps.length; i++) {
-    const s = guide.steps[i];
-    const img = await resolver.resolveStep(s, i + 1, opts, guide);
-    const full = resolver.resolveStepFull ? await resolver.resolveStepFull(s, i + 1, opts, guide) : null;
-    const vector = resolver.resolveVector ? resolver.resolveVector(s, i + 1, guide) : null;
-    steps.push({
-      index: i + 1,
-      caption: s.caption,
-      note: opts.includeNotes ? s.note : undefined,
-      image: img ? { blob: img.blob, ext: img.ext, width: 0, height: 0 } : null,
-      fullImage: full ? { blob: full.blob, ext: full.ext, width: 0, height: 0 } : null,
-      vectorSvg: vector,
-      apiRecords: Array.isArray(s.apiRecords) ? s.apiRecords : [],
-      pageTitle: s.page?.title || '',
-      pageUrl: s.page?.url || '',
-      at: formatDate(s.createdAt),
-    });
-  }
+export async function buildExportModel(
+  guide: Guide,
+  opts: ExportOptions,
+  resolver: ImageResolver,
+  onStep?: (index: number, total: number) => void,
+  concurrency = DEFAULT_EXPORT_CONCURRENCY,
+): Promise<ExportModel> {
+  const results: ExportStep[] = new Array(guide.steps.length);
+  let cursor = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, guide.steps.length || 1));
+  const runOne = async (): Promise<void> => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= guide.steps.length) return;
+      const s = guide.steps[i];
+      const index = i + 1;
+      let img: Awaited<ReturnType<ImageResolver['resolveStep']>> = null;
+      let full: Awaited<ReturnType<NonNullable<ImageResolver['resolveStepFull']>>> = null;
+      if (resolver.resolveStepBatch) {
+        const batch = await resolver.resolveStepBatch(s, index, opts, guide);
+        img = batch.image; full = batch.fullImage;
+      } else {
+        img = await resolver.resolveStep(s, index, opts, guide);
+        full = resolver.resolveStepFull ? await resolver.resolveStepFull(s, index, opts, guide) : null;
+      }
+      const vector = resolver.resolveVector ? resolver.resolveVector(s, index, guide) : null;
+      results[i] = {
+        index,
+        caption: s.caption,
+        note: opts.includeNotes ? s.note : undefined,
+        image: img ? { blob: img.blob, ext: img.ext, width: 0, height: 0 } : null,
+        fullImage: full ? { blob: full.blob, ext: full.ext, width: 0, height: 0 } : null,
+        vectorSvg: vector,
+        apiRecords: Array.isArray(s.apiRecords) ? s.apiRecords : [],
+        pageTitle: s.page?.title || '',
+        pageUrl: s.page?.url || '',
+        at: formatDate(s.createdAt),
+      };
+      onStep?.(index, guide.steps.length);
+    }
+  };
+  await Promise.all(Array.from({ length: workerCount }, () => runOne()));
+  const steps = results;
   const cover = opts.includeCover ? await resolver.resolveCover(guide) : null;
   return {
     title: guide.title || '未命名指南',
