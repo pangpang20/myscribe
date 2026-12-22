@@ -40,6 +40,7 @@ async function exportOnce(editor: any, fmt: RegExp | string, timeout = 60000): P
   await expect(editor.locator('.fmt.on')).toContainText(fmt as string | RegExp as never);
   const dlP = editor.waitForEvent('download', { timeout });
   await editor.locator('.exp-btns button.primary').click();
+  if (String(fmt).includes('HTML')) await expect(editor.locator('.progress-panel')).toBeVisible();
   const dl = await dlP;
   const p = await dl.path();
   const name: string = dl.suggestedFilename();

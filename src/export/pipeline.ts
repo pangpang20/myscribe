@@ -6,17 +6,23 @@ import { buildExportModel, DEFAULT_EXPORT_CONCURRENCY, type ExportModel, type Im
 import { exportHtml, exportMarkdown, exportWord, type ExportedFile } from './index';
 import { ExportWorkerPool } from './workerPool';
 import type { ExportBakePayload, ExportBakeResult } from './exportWorkerTypes';
+import type { ExportProgressController } from './progress';
 
 /** 浏览器端图片解析：从 IndexedDB 读原始截图 → 按步骤 view/annotations 烘焙为成品图（导出即固化打码与高亮） */
 export function browserResolver(opts: {
   onStep?: (index: number, total: number) => void;
   concurrency?: number;
   log?: (...a: unknown[]) => void;
+  progress?: ExportProgressController;
 } = {}): ImageResolver & { imageSize(guide: Guide): Map<number, { width: number; height: number }>; dispose: () => void } {
   const sizes = new Map<number, { width: number; height: number }>();
   const log = opts.log ?? ((...a: unknown[]) => console.log('[myscribe][export]', ...a));
   const size = Math.max(1, Math.min(opts.concurrency ?? DEFAULT_EXPORT_CONCURRENCY, 8));
-  const pool = typeof Worker !== 'undefined' ? new ExportWorkerPool({ size, log }) : null;
+  const pool = typeof Worker !== 'undefined' ? new ExportWorkerPool({
+    size, log,
+    onWorkerStart: (id, step) => opts.progress?.onWorkerStart(id, step),
+    onWorkerDone: (id, step) => opts.progress?.onWorkerDone(id, step),
+  }) : null;
   if (pool) log('worker pool ready', 'concurrency=' + size);
   const bakeOnMainThread = async (payload: ExportBakePayload): Promise<ExportBakeResult> => {
     const { step, index, showNumbers, accentColor } = payload;
@@ -45,9 +51,11 @@ export function browserResolver(opts: {
         result = pool ? await pool.run(payload) : await bakeOnMainThread(payload);
       } catch (e) {
         log('worker bake failed, fallback to main thread', index, String(e));
+        opts.progress?.onFallback(index, String(e));
         result = await bakeOnMainThread(payload);
       }
       if (result.image) sizes.set(index, { width: result.image.width, height: result.image.height });
+      opts.onStep?.(index, guide.steps.length);
       return { image: result.image, fullImage: result.fullImage };
     },
     async resolveStep(step: Step, index: number, exp: ExportOptions, guide: Guide) {
@@ -94,17 +102,32 @@ export function browserResolver(opts: {
 
 export interface BuiltModels { model: ExportModel; sizes: Map<number, { width: number; height: number }> }
 
-export async function prepareExport(guide: Guide, opts: ExportOptions, onStep?: (i: number, total: number) => void): Promise<BuiltModels> {
-  const resolver = browserResolver({ onStep });
+export async function prepareExport(
+  guide: Guide,
+  opts: ExportOptions,
+  onStep?: (i: number, total: number) => void,
+  progress?: ExportProgressController,
+): Promise<BuiltModels> {
+  const resolver = browserResolver({ onStep, progress });
   try {
     const model = await buildExportModel(guide, opts, resolver, onStep);
     return { model, sizes: resolver.imageSize(guide) };
   } finally { resolver.dispose(); }
 }
 
-export async function exportGuideFile(guide: Guide, format: 'html' | 'markdown' | 'docx', opts: ExportOptions, onStep?: (i: number, total: number) => void): Promise<ExportedFile> {
-  const { model, sizes } = await prepareExport(guide, opts, onStep);
-  if (format === 'html') return exportHtml(model);
-  if (format === 'markdown') return exportMarkdown(model);
-  return exportWord(model, { imageSize: (i) => sizes.get(i) ?? null });
+export async function exportGuideFile(
+  guide: Guide,
+  format: 'html' | 'markdown' | 'docx',
+  opts: ExportOptions,
+  onStep?: (i: number, total: number) => void,
+  progress?: ExportProgressController,
+): Promise<ExportedFile> {
+  progress?.setStage('bake', '多线程烘焙步骤截图…', guide.steps.length);
+  const { model, sizes } = await prepareExport(guide, opts, onStep, progress);
+  progress?.setStage('encode', format === 'html' ? '压缩图片并生成自包含 HTML…' : format === 'markdown' ? '打包 Markdown 与图片…' : '生成 Word 文档…');
+  const out = format === 'html' ? await exportHtml(model)
+    : format === 'markdown' ? await exportMarkdown(model)
+      : await exportWord(model, { imageSize: (i) => sizes.get(i) ?? null });
+  progress?.setStage('write', '准备下载文件…');
+  return out;
 }

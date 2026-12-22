@@ -5,12 +5,15 @@ export interface WorkerPoolOptions {
   size: number;
   log?: (...a: unknown[]) => void;
   createWorker?: () => Worker;
+  onWorkerStart?: (workerId: number, stepIndex: number) => void;
+  onWorkerDone?: (workerId: number, stepIndex: number) => void;
 }
 
 interface WorkerSlot {
   worker: Worker;
   busy: boolean;
   jobId: number | null;
+  stepIndex: number | null;
   resolve: ((r: ExportBakeResult) => void) | null;
   reject: ((e: Error) => void) | null;
 }
@@ -63,12 +66,15 @@ export class ExportWorkerPool {
     while (this.slots.length < this.opts.size) {
       let worker: Worker;
       try { worker = this.createWorker(); } catch (e) { this.opts.log?.('worker create failed', String(e)); return; }
-      const slot: WorkerSlot = { worker, busy: false, jobId: null, resolve: null, reject: null };
+      const slotIndex = this.slots.length + 1;
+      const slot: WorkerSlot = { worker, busy: false, jobId: null, stepIndex: null, resolve: null, reject: null };
       worker.onmessage = (ev: MessageEvent<ExportWorkerResponse>) => {
         const msg = ev.data;
         if (msg.id !== slot.jobId) return;
         const resolve = slot.resolve, reject = slot.reject;
+        const stepIndex = resolve ? slot.stepIndex ?? 0 : 0;
         this.free(slot);
+        this.opts.onWorkerDone?.(slotIndex, stepIndex);
         if (msg.ok) resolve?.(msg.result);
         else reject?.(new Error(msg.error));
         this.pump();
@@ -78,6 +84,7 @@ export class ExportWorkerPool {
         this.opts.log?.('worker error', err);
         const reject = slot.reject;
         this.free(slot);
+        this.opts.onWorkerDone?.(slotIndex, slot.jobId ?? 0);
         reject?.(new Error(err));
         this.pump();
       };
@@ -86,7 +93,7 @@ export class ExportWorkerPool {
   }
 
   private free(slot: WorkerSlot): void {
-    slot.busy = false; slot.jobId = null; slot.resolve = null; slot.reject = null;
+    slot.busy = false; slot.jobId = null; slot.stepIndex = null; slot.resolve = null; slot.reject = null;
   }
 
   private pump(): void {
@@ -95,12 +102,14 @@ export class ExportWorkerPool {
       if (slot.busy || !this.queue.length) continue;
       const job = this.queue.shift()!;
       const id = this.nextId++;
-      slot.busy = true; slot.jobId = id; slot.resolve = job.resolve; slot.reject = job.reject;
+      slot.busy = true; slot.jobId = id; slot.stepIndex = job.payload.index; slot.resolve = job.resolve; slot.reject = job.reject;
+      this.opts.onWorkerStart?.(this.slots.indexOf(slot) + 1, job.payload.index);
       let req: ExportWorkerRequest;
       try { req = { id, payload: toPlainPayload(job.payload) }; }
       catch (e) {
         const reject = slot.reject;
         this.free(slot);
+        this.opts.onWorkerDone?.(this.slots.indexOf(slot) + 1, job.payload.index);
         reject?.(e instanceof Error ? e : new Error(String(e)));
         continue;
       }
@@ -108,6 +117,7 @@ export class ExportWorkerPool {
       catch (e) {
         const reject = slot.reject;
         this.free(slot);
+        this.opts.onWorkerDone?.(this.slots.indexOf(slot) + 1, job.payload.index);
         reject?.(e instanceof Error ? e : new Error(String(e)));
       }
     }

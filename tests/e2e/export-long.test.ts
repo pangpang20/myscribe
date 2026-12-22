@@ -25,6 +25,11 @@ test('900 步长指南 HTML 单文件导出不报 Invalid string length', async 
     editor.on('console', (m) => { const t = m.text(); if (t.includes('[myscribe][export]')) logs.push(t); });
     const dlP = editor.waitForEvent('download', { timeout: 120000 });
     await editor.locator('.exp-btns button.primary').click();
+    // 详细进度面板：阶段 / 进度条 / Worker 状态 / 耗时 / ETA 必须出现
+    await expect(editor.locator('.progress-panel')).toBeVisible();
+    await expect(editor.locator('.progress-panel .pg-head')).toContainText('多线程烘焙');
+    await expect(editor.locator('.progress-panel .pg-workers .pg-worker')).toHaveCount(4);
+    await expect(editor.locator('.progress-panel .pg-meta')).toContainText('预计剩余');
     const dl = await dlP;
     const name = dl.suggestedFilename();
     expect(name).toContain('.html');

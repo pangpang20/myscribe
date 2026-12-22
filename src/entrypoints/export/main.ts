@@ -12,6 +12,7 @@ import { renderHtmlDocumentParts } from '@/export/html';
 import { planHtmlImages, createBrowserImageEncoder } from '@/export/imageParts';
 import { blobToDataUrl } from '@/export/model';
 import { sanitizeFileName, timestampSlug } from '@/export/model';
+import { createExportProgress, formatDuration, type ExportStage } from '@/export/progress';
 
 const log = (...a: unknown[]) => console.log('[myscribe][export]', ...a);
 const params = new URLSearchParams(location.search);
@@ -29,17 +30,34 @@ async function main() {
   root.textContent = '正在生成文档并处理截图…';
   let html = '';
   let fileName = '指南';
-  let guideForTitle: Guide | null = null;
+  let progressTimer: ReturnType<typeof setInterval> | null = null;
+  const renderProgress = (p: ReturnType<ReturnType<typeof createExportProgress>['snapshot']>) => {
+    const label = ({ prepare: '准备图片', bake: '多线程烘焙', encode: '生成文件', write: '下载' } as Record<ExportStage, string>)[p.stage];
+    const workers = p.workers.map((w) => `W${w.id} ${w.stepIndex ? '第' + w.stepIndex + '步' : '空闲'}`).join(' · ');
+    root.innerHTML = `<div style="max-width:520px;margin:60px auto;font:14px system-ui,sans-serif;color:#1f2937">
+      <h2 style="margin:0 0 12px">${label}（${p.done}/${p.total}，${p.percent}%）</h2>
+      <div style="height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden"><div style="height:100%;width:${p.percent}%;background:#2b5cff"></div></div>
+      <p style="color:#4b5563">已用 ${formatDuration(p.elapsedMs)} · 预计剩余 ${p.etaMs === null ? '—' : formatDuration(p.etaMs)}${p.fallbackCount ? ' · Worker 回退 ' + p.fallbackCount + ' 次' : ''}</p>
+      <p style="color:#6b7280;font-size:12px">${workers}</p>
+      <p style="color:#374151">${escapeHtml(p.message)}</p>
+    </div>`;
+  };
+  const progress = createExportProgress({ concurrency: 4 });
   try {
     if (type === 'guide') {
       const g = await getGuide(id);
       if (!g) throw new Error('指南不存在或已被删除');
-      guideForTitle = g;
       fileName = sanitizeFileName(g.title);
-      root.textContent = `正在生成文档并处理截图…（共 ${g.steps.length} 步）`;
+      progress.setStage('bake', '多线程烘焙步骤截图…', g.steps.length);
+      progressTimer = setInterval(() => renderProgress(progress.snapshot()), 250);
+      renderProgress(progress.snapshot());
       const { model } = await prepareExport(g, opts, (i, total) => {
-        root.textContent = `正在烘焙第 ${i}/${total} 步截图…`;
-      });
+        // 高频步骤回调只更新内部状态；DOM 由 250ms 定时器统一刷新
+        progress.onStepDone(i, total);
+      }, progress);
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      progress.setStage('encode', '压缩图片并生成自包含文档…');
+      renderProgress(progress.snapshot());
       const plan = await planHtmlImages(
         { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
         { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
@@ -80,6 +98,7 @@ async function main() {
       html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>body{background:#fff;color:#111827}${''}</style></head><body><h1 style="font-size:28px;margin:0 0 6px">${title}</h1><p style="color:#4b5563;margin:0 0 18px">${escapeHtml(p.description || '')}</p>${cards.map((c) => `<div class="page-part" style="break-after:page;page-break-after:always">${c}</div>`).join('')}</body></html>`;
     }
   } catch (e) {
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
     root.innerHTML = `<h2 style="color:#be123c">生成失败</h2><pre style="white-space:pre-wrap">${escapeHtml(String(e))}</pre>`;
     log('render failed', e);
     return;

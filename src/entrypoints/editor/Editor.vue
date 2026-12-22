@@ -11,6 +11,7 @@ import { textNodeToPlain } from '@/core/text';
 import type { TextNode } from '@/core/types';
 import { sanitizeFileName } from '@/export/model';
 import { post } from '@/ui/api';
+import { createExportProgress, formatDuration, type ExportProgressSnapshot, type ExportStage } from '@/export/progress';
 import { DEFAULT_EXPORT_OPTIONS, type AnnotationType, type Guide, type Version } from '@/core/types';
 
 const params = new URLSearchParams(location.search);
@@ -153,7 +154,11 @@ async function deleteVer(v: Version) {
 // ---------- 导出（本地，四种格式） ----------
 const exportOpen = ref(false);
 const exporting = ref(false);
-const exportProgress = ref('');
+const exportProgress = ref<ExportProgressSnapshot | null>(null);
+const stageLabel = (s: ExportStage): string => ({ prepare: '准备图片', bake: '多线程烘焙', encode: '生成文件', write: '下载' })[s];
+const workerStatusLabel = (s: string): string => ({ idle: '空闲', baking: '烘焙中', fallback: '回退', error: '错误' })[s] ?? s;
+const fmtDuration = formatDuration;
+let progressTimer: ReturnType<typeof setInterval> | null = null;
 const exp = ref({ ...DEFAULT_EXPORT_OPTIONS });
 const exportFormatOptions = [
   { v: 'html', label: 'HTML 单文件', hint: '自包含，双击可看，也可粘贴进 Word / Google Docs' },
@@ -183,16 +188,29 @@ async function doExport() {
     return;
   }
   exporting.value = true;
+  const progress = createExportProgress({ concurrency: 4 });
+  exportProgress.value = progress.snapshot();
+  progressTimer = setInterval(() => { exportProgress.value = progress.snapshot(); }, 250);
   try {
     const { exportGuideFile } = await import('@/export/pipeline');
     const { downloadBlob } = await import('@/ui/api');
-    exportProgress.value = '准备图片…';
-    const f = await exportGuideFile(guide.value, exportFormat.value, exp.value, (i, total) => { exportProgress.value = `烘焙第 ${i}/${total} 步…`; });
+    progress.setStage('prepare', '准备图片…', guide.value.steps.length);
+    const onStep = (i: number, total: number) => {
+      // 高频步骤回调只更新内部状态；UI 由 250ms 定时器统一刷新，避免 900 次重渲染
+      progress.onStepDone(i, total);
+    };
+    const f = await exportGuideFile(guide.value, exportFormat.value, exp.value, onStep, progress);
+    progress.setStage('write', `已生成 ${f.fileName}（${Math.round(f.blob.size / 1024)} KB）`);
+    exportProgress.value = progress.snapshot();
     downloadBlob(f.blob, f.fileName);
     exportOpen.value = false;
     flash(`已导出 ${f.fileName}`);
   } catch (e) { exportError.value = String(e); }
-  finally { exporting.value = false; exportProgress.value = ''; }
+  finally {
+    if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+    exporting.value = false;
+    exportProgress.value = null;
+  }
 }
 async function openReverse() {
   if (!guide.value) return;
@@ -424,7 +442,30 @@ function ensureUnused() { void editingIndex; }
             <label class="chk" v-if="exportFormat !== 'pdf'"><input v-model="exp.includeCover" type="checkbox"> 包含封面与标题</label>
             <label class="chk" v-if="exportFormat !== 'pdf'"><input v-model="exp.showNumbers" type="checkbox"> 在图片上叠加步骤序号</label>
           </div>
-          <div v-if="exportProgress" class="progress">{{ exportProgress }}</div>
+          <div v-if="exportProgress" class="progress-panel">
+            <div class="pg-head">
+              <b>{{ stageLabel(exportProgress.stage) }}</b>
+              <span>{{ exportProgress.done }}/{{ exportProgress.total }} 步</span>
+              <span>{{ exportProgress.percent }}%</span>
+            </div>
+            <div class="pg-bar"><div class="pg-fill" :style="{ width: exportProgress.percent + '%' }"></div></div>
+            <div class="pg-meta">
+              <span>已用 {{ fmtDuration(exportProgress.elapsedMs) }}</span>
+              <span>预计剩余 {{ exportProgress.etaMs === null ? '—' : fmtDuration(exportProgress.etaMs) }}</span>
+              <span v-if="exportProgress.fallbackCount" class="pg-warn">Worker 回退 {{ exportProgress.fallbackCount }} 次</span>
+            </div>
+            <div class="pg-workers">
+              <span v-for="w in exportProgress.workers" :key="w.id" class="pg-worker" :class="w.status">
+                W{{ w.id }} {{ workerStatusLabel(w.status) }}<template v-if="w.stepIndex"> · 第{{ w.stepIndex }}步</template>
+              </span>
+            </div>
+            <div class="pg-detail">{{ exportProgress.message }}</div>
+            <ul v-if="exportProgress.recent.length" class="pg-recent">
+              <li v-for="(r, ri) in exportProgress.recent.slice(0, 5)" :key="r.at + '-' + ri">
+                <span class="pg-idx">#{{ r.index }}</span><span>{{ r.detail }}</span>
+              </li>
+            </ul>
+          </div>
           <div v-if="exportError" class="exp-err">导出失败：{{ exportError }}</div>
           <div class="exp-btns">
             <button class="ms-btn" :disabled="exporting || exportFormat === 'pdf'" @click="previewInTab">预览</button>
@@ -539,6 +580,22 @@ function ensureUnused() { void editingIndex; }
 .exp-btns { display: flex; gap: 8px; }
 .exp-btns .ms-btn { flex: 1; height: 40px; }
 .progress { color: var(--ms-accent); font-size: 12px; }
+.progress-panel { border: 1px solid var(--ms-border); border-radius: 10px; padding: 10px 12px; background: #f8fafc; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pg-head { display: flex; align-items: center; gap: 8px; color: var(--ms-accent); }
+.pg-head span { margin-left: auto; color: var(--ms-text-2); }
+.pg-head span + span { margin-left: 0; }
+.pg-bar { height: 6px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
+.pg-fill { height: 100%; background: var(--ms-accent); transition: width .2s; }
+.pg-meta { display: flex; gap: 12px; color: var(--ms-text-3); font-size: 11px; }
+.pg-warn { color: var(--ms-danger); font-weight: 700; }
+.pg-workers { display: flex; flex-wrap: wrap; gap: 4px; }
+.pg-worker { padding: 2px 6px; border-radius: 5px; background: #eef2ff; color: #475569; font-size: 11px; }
+.pg-worker.baking { background: #dbeafe; color: #1d4ed8; font-weight: 600; }
+.pg-worker.fallback, .pg-worker.error { background: #fee2e2; color: #b91c1c; }
+.pg-detail { color: var(--ms-text-2); font-size: 11px; }
+.pg-recent { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 96px; overflow: auto; }
+.pg-recent li { display: flex; gap: 6px; color: var(--ms-text-3); font-size: 11px; }
+.pg-idx { color: var(--ms-accent); font-weight: 700; flex: none; }
 .exp-err { color: var(--ms-danger); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .err-box { max-width: 480px; margin: 80px auto; padding: 24px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .loading { text-align: center; padding: 80px; color: var(--ms-text-3); }
