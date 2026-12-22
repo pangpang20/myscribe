@@ -1,24 +1,66 @@
 <script setup lang="ts">
 /** 录制控制台（Chrome 侧边栏，浏览器外壳，不会进入截图） */
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { post, extUrl, openTab } from '@/ui/api';
 import { getGuide, listGuides } from '@/storage/guides';
 import { getBlob } from '@/storage/blobs';
+import { recentWindow, ThumbCache, type ThumbSource } from '@/ui/thumbCache';
 import type { Guide, RecordingSession, Step } from '@/core/types';
 import { textNodeToSingleLine } from '@/core/text';
+
+/** 侧边栏只展示最近若干步：900+ 步长会话时避免一次性渲染几千个 DOM 节点与全尺寸位图 */
+const VISIBLE_STEPS = 30;
+const log = (...a: unknown[]) => console.log('[myscribe][sidepanel]', ...a);
 
 const session = ref<RecordingSession | null>(null);
 const steps = ref<Step[]>([]);
 const thumbs = ref<Record<string, string>>({});
-let thumbUrls: string[] = [];
 const recent = ref<Guide[]>([]);
 const note = ref('');
 const noteErr = ref(false);
 const armed = ref<{ guideId: string; index: number } | null>(null);
 let timer: ReturnType<typeof setInterval> | null = null;
 let msgTimer: ReturnType<typeof setTimeout> | null = null;
+let refreshChain: Promise<void> = Promise.resolve();
 
-async function refresh() {
+/** 把原图解码成小尺寸 WebP dataURL，避免 object URL 长期引用全尺寸 PNG 位图 */
+async function makeThumbUrl(blobId: string): Promise<string | null> {
+  const rec = await getBlob(blobId);
+  if (!rec) return null;
+  const bmp = await createImageBitmap(rec.blob);
+  try {
+    const maxW = 160;
+    const scale = Math.min(1, maxW / bmp.width);
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    return cv.toDataURL('image/webp', 0.6);
+  } finally { bmp.close?.(); }
+}
+
+const thumbCache = new ThumbCache({
+  create: makeThumbUrl,
+  release: (url) => { /* dataURL 无内存引用，无需 revoke；仅记录日志 */ log('thumb released', url.slice(0, 24)); },
+  log,
+});
+
+/** 只保留最近窗口内的步骤（显示真实序号），并从窗口提取缩略图数据源 */
+function visibleSteps(): { start: number; list: Step[]; sources: ThumbSource[] } {
+  const win = recentWindow(steps.value, VISIBLE_STEPS);
+  const sources: ThumbSource[] = [];
+  for (const st of win.items) if (st.image?.blobId) sources.push({ id: st.id, blobId: st.image.blobId });
+  return { start: win.start, list: win.items, sources };
+}
+
+/** 模板只渲染最近窗口，避免长会话一次性生成上千个 DOM 节点 */
+const windowSteps = computed<Step[]>(() => recentWindow(steps.value, VISIBLE_STEPS).items);
+const windowStart = computed(() => recentWindow(steps.value, VISIBLE_STEPS).start);
+
+async function doRefresh() {
   const r = await post({ type: 'MYS:STATE?' });
   session.value = (r.session as RecordingSession | null) ?? null;
   try {
@@ -26,33 +68,29 @@ async function refresh() {
     armed.value = (a['myscribe.armReplace'] as { guideId: string; index: number } | undefined) ?? null;
   } catch { armed.value = null; }
   if (session.value?.active) {
-    const g = await getGuide(session.value.guideId);
-    steps.value = g?.steps ?? [];
-    await refreshThumbs(steps.value);
+    // 增量读取：仅当后台广播的步数变化时才重新加载整篇指南，
+    // 避免 900ms 轮询 + 状态广播反复反序列化含 900+ 截图引用的大对象
+    const count = session.value.stepCount ?? 0;
+    if (steps.value.length !== count) {
+      const g = await getGuide(session.value.guideId);
+      steps.value = g?.steps ?? [];
+      log('steps reloaded', 'expected=' + count, 'actual=' + steps.value.length);
+    }
+    const win = visibleSteps();
+    await thumbCache.sync(win.sources);
+    thumbs.value = thumbCache.snapshot();
   } else {
     recent.value = (await listGuides()).slice(0, 8);
-    clearThumbs();
+    steps.value = [];
+    await thumbCache.clear();
+    thumbs.value = {};
   }
 }
-async function refreshThumbs(list: Step[]) {
-  const next: Record<string, string> = {};
-  const urls: string[] = [];
-  for (const st of list) {
-    if (!st.image?.blobId) continue;
-    const rec = await getBlob(st.image.blobId).catch(() => undefined);
-    if (!rec) continue;
-    const url = URL.createObjectURL(rec.blob);
-    next[st.id] = url;
-    urls.push(url);
-  }
-  clearThumbs();
-  thumbs.value = next;
-  thumbUrls = urls;
-}
-function clearThumbs() {
-  for (const u of thumbUrls) { try { URL.revokeObjectURL(u); } catch { /* ignore */ } }
-  thumbUrls = [];
-  thumbs.value = {};
+
+/** 串行刷新：轮询与广播同时触发时不会并发重建缩略图 */
+function refresh(): Promise<void> {
+  refreshChain = refreshChain.then(doRefresh, doRefresh);
+  return refreshChain;
 }
 async function start() { await post({ type: 'MYS:START' }); note.value = ''; await refresh(); }
 async function pause(p: boolean) { await post({ type: p ? 'MYS:PAUSE' : 'MYS:RESUME' }); await refresh(); }
@@ -66,11 +104,11 @@ async function replaceNow() {
 }
 function onMsg(m: { type?: string; lastStep?: { index: number; caption: string }; error?: string }) {
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'MYS:STATE') { void refresh(); if (m.lastStep) { noteErr.value = false; note.value = `已记录第 ${m.lastStep.index} 步：${m.lastStep.caption}`; } if (m.error) { noteErr.value = true; note.value = m.error; } if (msgTimer) clearTimeout(msgTimer); msgTimer = setTimeout(() => { note.value = ''; }, 4000); }
+  if (m.type === 'MYS:STATE') { void refresh().catch((e) => log('refresh failed', String(e))); if (m.lastStep) { noteErr.value = false; note.value = `已记录第 ${m.lastStep.index} 步：${m.lastStep.caption}`; } if (m.error) { noteErr.value = true; note.value = m.error; } if (msgTimer) clearTimeout(msgTimer); msgTimer = setTimeout(() => { note.value = ''; }, 4000); }
   else if (m.type === 'MYS:TOAST') { noteErr.value = true; note.value = (m as { text?: string }).text ?? ''; }
 }
 onMounted(async () => { await refresh(); timer = setInterval(refresh, 900); try { chrome.runtime.onMessage.addListener(onMsg); } catch { /* ignore */ } });
-onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(msgTimer); clearThumbs(); try { chrome.runtime.onMessage.removeListener(onMsg); } catch { /* ignore */ } });
+onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(msgTimer); void thumbCache.clear(); try { chrome.runtime.onMessage.removeListener(onMsg); } catch { /* ignore */ } });
 </script>
 
 <template>
@@ -97,9 +135,10 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
       </div>
       <div class="shortcuts">快捷键：Alt+Shift+P 暂停/继续 · Alt+Shift+Z 撤销 · Alt+Shift+S 停止</div>
       <ol class="steps" v-if="steps.length">
-        <li v-for="(s, i) in steps" :key="s.id">
-          <span class="i">{{ i + 1 }}</span>
-          <img v-if="thumbs[s.id]" class="thumb" :src="thumbs[s.id]" :alt="'步骤 ' + (i + 1) + ' 截图'">
+        <li v-if="steps.length > VISIBLE_STEPS" class="older">… 前 {{ steps.length - VISIBLE_STEPS }} 步已折叠，完整内容请在编辑器中查看</li>
+        <li v-for="(s, i) in windowSteps" :key="s.id">
+          <span class="i">{{ windowStart + i + 1 }}</span>
+          <img v-if="thumbs[s.id]" class="thumb" :src="thumbs[s.id]" :alt="'步骤 ' + (windowStart + i + 1) + ' 截图'">
           <span v-else class="thumb ph">无图</span>
           <span class="t">{{ textNodeToSingleLine(s.caption) }}</span>
         </li>
@@ -148,6 +187,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (msgTimer) clearTimeout(
 .steps .thumb.ph { display: flex; align-items: center; justify-content: center; color: var(--ms-text-3); font-size: 10px; }
 .steps .i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--ms-accent); color: #fff; font-weight: 700; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .steps .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps li.older { display: block; color: var(--ms-text-3); font-size: 11px; text-align: center; }
 .idle { display: flex; flex-direction: column; gap: 10px; }
 .hint { color: var(--ms-text-2); font-size: 12px; margin: 0; }
 .big { height: 42px; font-size: 15px; }
