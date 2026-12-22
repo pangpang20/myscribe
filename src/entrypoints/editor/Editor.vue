@@ -155,7 +155,12 @@ async function deleteVer(v: Version) {
 const exportOpen = ref(false);
 const exporting = ref(false);
 const exportProgress = ref<ExportProgressSnapshot | null>(null);
-const stageLabel = (s: ExportStage): string => ({ prepare: '准备图片', bake: '多线程烘焙', encode: '生成文件', write: '下载' })[s];
+const stageLabel = (s: ExportStage, sub?: string): string => ({
+  prepare: '准备图片',
+  bake: '多线程烘焙',
+  encode: ({ images: '压缩并内联图片', document: '生成文档分段', blob: '创建文件对象', none: '生成文件' } as Record<string, string>)[sub ?? 'none'],
+  write: '下载',
+})[s];
 const workerStatusLabel = (s: string): string => ({ idle: '空闲', baking: '烘焙中', fallback: '回退', error: '错误' })[s] ?? s;
 const fmtDuration = formatDuration;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
@@ -201,6 +206,7 @@ async function doExport() {
     };
     const f = await exportGuideFile(guide.value, exportFormat.value, exp.value, onStep, progress);
     progress.setStage('write', `已生成 ${f.fileName}（${Math.round(f.blob.size / 1024)} KB）`);
+    progress.setSubStage('file', '准备下载', f.fileName);
     exportProgress.value = progress.snapshot();
     downloadBlob(f.blob, f.fileName);
     exportOpen.value = false;
@@ -444,7 +450,7 @@ function ensureUnused() { void editingIndex; }
           </div>
           <div v-if="exportProgress" class="progress-panel">
             <div class="pg-head">
-              <b>{{ stageLabel(exportProgress.stage) }}</b>
+              <b>{{ stageLabel(exportProgress.stage, exportProgress.subStage) }}</b>
               <span>{{ exportProgress.done }}/{{ exportProgress.total }} 步</span>
               <span>{{ exportProgress.percent }}%</span>
             </div>
@@ -460,6 +466,7 @@ function ensureUnused() { void editingIndex; }
               </span>
             </div>
             <div class="pg-detail">{{ exportProgress.message }}</div>
+            <div v-if="exportProgress.currentItem" class="pg-current">当前：{{ exportProgress.currentItem }}</div>
             <ul v-if="exportProgress.recent.length" class="pg-recent">
               <li v-for="(r, ri) in exportProgress.recent.slice(0, 5)" :key="r.at + '-' + ri">
                 <span class="pg-idx">#{{ r.index }}</span><span>{{ r.detail }}</span>
@@ -593,6 +600,7 @@ function ensureUnused() { void editingIndex; }
 .pg-worker.baking { background: #dbeafe; color: #1d4ed8; font-weight: 600; }
 .pg-worker.fallback, .pg-worker.error { background: #fee2e2; color: #b91c1c; }
 .pg-detail { color: var(--ms-text-2); font-size: 11px; }
+.pg-current { color: var(--ms-text-3); font-size: 11px; }
 .pg-recent { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 96px; overflow: auto; }
 .pg-recent li { display: flex; gap: 6px; color: var(--ms-text-3); font-size: 11px; }
 .pg-idx { color: var(--ms-accent); font-weight: 700; flex: none; }

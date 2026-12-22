@@ -70,3 +70,33 @@ describe('createExportProgress', () => {
     expect(p.snapshot().etaMs).toBeNull();
   });
 });
+
+describe('createExportProgress 后半段细化', () => {
+  it('切换子阶段后进度使用阶段内分母并显示当前项目', () => {
+    let t = 100;
+    const p = createExportProgress({ concurrency: 4, now: () => t });
+    p.setStage('bake', '烘焙', 100);
+    p.onStepDone(100, 100);
+    p.setStage('encode', '生成文件');
+    p.setSubStage('images', '压缩并内联图片', '封面 → 每步局部图');
+    t = 200;
+    p.setPhaseProgress(25, 100, '压缩并内联图片 25/100', '已内联 step-25-focus');
+    const s = p.snapshot();
+    expect(s.stage).toBe('encode');
+    expect(s.subStage).toBe('images');
+    expect(s.currentItem).toBe('封面 → 每步局部图');
+    expect(s.done).toBe(25);
+    expect(s.total).toBe(100);
+    expect(s.percent).toBe(25);
+    expect(s.recent[0].detail).toContain('step-25-focus');
+    expect(s.etaMs).toBe(300); // 25/100 用 100ms，剩余 75 * 4ms
+  });
+
+  it('bake 阶段 onStepDone 不再写入 encode 明细', () => {
+    const p = createExportProgress({ concurrency: 4, now: () => 0 });
+    p.setStage('bake', '烘焙', 10);
+    p.onStepDone(1, 10);
+    p.onStepDone(2, 10);
+    expect(p.snapshot().recent).toHaveLength(2);
+  });
+});

@@ -55,7 +55,7 @@ export function browserResolver(opts: {
         result = await bakeOnMainThread(payload);
       }
       if (result.image) sizes.set(index, { width: result.image.width, height: result.image.height });
-      opts.onStep?.(index, guide.steps.length);
+      // 进度由 buildExportModel 统一上报，避免同一步重复进入最近明细
       return { image: result.image, fullImage: result.fullImage };
     },
     async resolveStep(step: Step, index: number, exp: ExportOptions, guide: Guide) {
@@ -67,7 +67,6 @@ export function browserResolver(opts: {
         stepNumber: exp.showNumbers ? index : undefined, accentColor: guide.theme.accentColor,
       });
       sizes.set(index, { width: out.width, height: out.height });
-      opts.onStep?.(index, guide.steps.length);
       return { blob: out.blob, ext: 'png' as const };
     },
     async resolveStepFull(step, index, _opts, guide) {
@@ -125,9 +124,9 @@ export async function exportGuideFile(
   progress?.setStage('bake', '多线程烘焙步骤截图…', guide.steps.length);
   const { model, sizes } = await prepareExport(guide, opts, onStep, progress);
   progress?.setStage('encode', format === 'html' ? '压缩图片并生成自包含 HTML…' : format === 'markdown' ? '打包 Markdown 与图片…' : '生成 Word 文档…');
-  const out = format === 'html' ? await exportHtml(model)
-    : format === 'markdown' ? await exportMarkdown(model)
-      : await exportWord(model, { imageSize: (i) => sizes.get(i) ?? null });
+  const out = format === 'html' ? await exportHtml(model, {}, progress)
+    : format === 'markdown' ? await exportMarkdown(model, progress)
+      : await exportWord(model, { imageSize: (i) => sizes.get(i) ?? null }, progress);
   progress?.setStage('write', '准备下载文件…');
   return out;
 }

@@ -32,7 +32,9 @@ async function main() {
   let fileName = '指南';
   let progressTimer: ReturnType<typeof setInterval> | null = null;
   const renderProgress = (p: ReturnType<ReturnType<typeof createExportProgress>['snapshot']>) => {
-    const label = ({ prepare: '准备图片', bake: '多线程烘焙', encode: '生成文件', write: '下载' } as Record<ExportStage, string>)[p.stage];
+    const label = p.stage === 'encode'
+      ? ({ images: '压缩并内联图片', document: '生成文档分段', blob: '创建文件对象', none: '生成文件', file: '准备下载' } as Record<string, string>)[p.subStage]
+      : ({ prepare: '准备图片', bake: '多线程烘焙', write: '下载' } as Record<ExportStage, string>)[p.stage];
     const workers = p.workers.map((w) => `W${w.id} ${w.stepIndex ? '第' + w.stepIndex + '步' : '空闲'}`).join(' · ');
     root.innerHTML = `<div style="max-width:520px;margin:60px auto;font:14px system-ui,sans-serif;color:#1f2937">
       <h2 style="margin:0 0 12px">${label}（${p.done}/${p.total}，${p.percent}%）</h2>
@@ -40,6 +42,7 @@ async function main() {
       <p style="color:#4b5563">已用 ${formatDuration(p.elapsedMs)} · 预计剩余 ${p.etaMs === null ? '—' : formatDuration(p.etaMs)}${p.fallbackCount ? ' · Worker 回退 ' + p.fallbackCount + ' 次' : ''}</p>
       <p style="color:#6b7280;font-size:12px">${workers}</p>
       <p style="color:#374151">${escapeHtml(p.message)}</p>
+      ${p.currentItem ? `<p style="color:#6b7280;font-size:12px">当前：${escapeHtml(p.currentItem)}</p>` : ''}
     </div>`;
   };
   const progress = createExportProgress({ concurrency: 4 });

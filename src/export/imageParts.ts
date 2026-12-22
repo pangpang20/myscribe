@@ -33,6 +33,8 @@ export interface HtmlImageBudgetOptions {
   /** 单张图片原始字节上限，默认 4MB */
   maxSingleBytes?: number;
   log?: (...a: unknown[]) => void;
+  onImageStart?: (label: string, index: number, total: number) => void;
+  onImageDone?: (label: string, index: number, total: number, encodedBytes: number) => void;
 }
 
 export const DEFAULT_HTML_IMAGE_BUDGET = {
@@ -88,8 +90,16 @@ export async function planHtmlImages(
   const logs: string[] = [];
   let total = 0;
   let omittedFullCount = 0;
+  const tasks: { key: number; blob: Blob; label: string; priority: 'must' | 'optional' }[] = [];
+  if (model.coverBlob) tasks.push({ key: 0, blob: model.coverBlob, label: 'cover', priority: 'must' });
+  for (const s of model.steps) if (s.image) tasks.push({ key: s.index, blob: s.image.blob, label: `step-${s.index}-focus`, priority: 'must' });
+  for (const s of model.steps) if (s.fullImage) tasks.push({ key: 10000 + s.index, blob: s.fullImage.blob, label: `step-${s.index}-full`, priority: 'optional' });
+  const progressTotal = tasks.length;
+  let progressIndex = 0;
 
   const add = async (key: number, blob: Blob, label: string, priority: 'must' | 'optional'): Promise<void> => {
+    progressIndex++;
+    opts.onImageStart?.(label, progressIndex, progressTotal);
     if (blob.size > budget.maxSingleBytes) {
       const msg = `skip ${label}: single image ${blob.size} bytes > ${budget.maxSingleBytes}`;
       logs.push(msg); opts.log?.('[myscribe][export]', msg);
@@ -114,19 +124,14 @@ export async function planHtmlImages(
       }
       images.set(key, await deps.toDataUrl(encoded));
       total += size;
+      opts.onImageDone?.(label, progressIndex, progressTotal, size);
     } catch (e) {
       const msg = `encode ${label} failed: ${String(e)}`;
       logs.push(msg); opts.log?.('[myscribe][export]', msg);
     }
   };
 
-  if (model.coverBlob) await add(0, model.coverBlob, 'cover', 'must');
-  for (const s of model.steps) {
-    if (s.image) await add(s.index, s.image.blob, `step-${s.index}-focus`, 'must');
-  }
-  for (const s of model.steps) {
-    if (s.fullImage) await add(10000 + s.index, s.fullImage.blob, `step-${s.index}-full`, 'optional');
-  }
+  for (const task of tasks) await add(task.key, task.blob, task.label, task.priority);
   const info = `html images: ${images.size} embedded, ${omittedFullCount} full shots omitted, ~${Math.round(total * 4 / 3 / 1024 / 1024)}MB base64`;
   logs.push(info);
   opts.log?.('[myscribe][export]', info);

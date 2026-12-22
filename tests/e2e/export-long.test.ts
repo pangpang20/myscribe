@@ -27,9 +27,11 @@ test('900 步长指南 HTML 单文件导出不报 Invalid string length', async 
     await editor.locator('.exp-btns button.primary').click();
     // 详细进度面板：阶段 / 进度条 / Worker 状态 / 耗时 / ETA 必须出现
     await expect(editor.locator('.progress-panel')).toBeVisible();
-    await expect(editor.locator('.progress-panel .pg-head')).toContainText('多线程烘焙');
+    await expect(editor.locator('.progress-panel .pg-head')).toContainText(/多线程烘焙|压缩并内联图片/);
     await expect(editor.locator('.progress-panel .pg-workers .pg-worker')).toHaveCount(4);
     await expect(editor.locator('.progress-panel .pg-meta')).toContainText('预计剩余');
+    // 后半段细分：等待出现「压缩并内联图片」或「创建文件对象」阶段
+    await expect(editor.locator('.progress-panel .pg-head b')).toContainText(/压缩并内联图片|生成文档分段|创建文件对象/, { timeout: 60000 });
     const dl = await dlP;
     const name = dl.suggestedFilename();
     expect(name).toContain('.html');
