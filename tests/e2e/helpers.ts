@@ -63,6 +63,74 @@ export async function readBlobBytes(page: Page, blobId: string): Promise<number[
   }, blobId);
 }
 
+export interface LongGuideSeed { guideId: string; steps: number; blobId: string }
+
+/**
+ * 长会话回归夹具：直接往 IndexedDB 写入一篇含 N 个步骤、共用一张有效小 PNG 的指南，
+ * 以及对应的录制会话（chrome.storage.session 由 sidepanel 通过 MYS:STATE? 获取，故用 SW 侧注入）。
+ * 用于在真实扩展上下文复现 900+ 步的渲染压力，而不是靠点击 900 次（受截图限速 2 次/秒约束）。
+ */
+export async function seedLongGuide(page: Page, steps: number): Promise<LongGuideSeed> {
+  return page.evaluate(async (n) => {
+    // 用 canvas 生成一张合法的小 PNG（不依赖内嵌 base64，保证 createImageBitmap 可解码）
+    const cv = document.createElement('canvas');
+    cv.width = 8; cv.height = 8;
+    const ctx = cv.getContext('2d')!;
+    ctx.fillStyle = '#2b5cff'; ctx.fillRect(0, 0, 8, 8);
+    const blob: Blob = await new Promise((res, rej) => cv.toBlob((b) => b ? res(b) : rej(new Error('png encode failed')), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const blobId = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const guideId = 'long-guide';
+    const now = Date.now();
+    // Dexie 在扩展页挂载时异步建库：轮询等待 guides/blobs 两个 object store 就绪
+    let db: IDBDatabase | null = null;
+    for (let i = 0; i < 100; i++) {
+      const d: IDBDatabase = await new Promise((res, rej) => { const r = indexedDB.open('myscribe'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      if (d.objectStoreNames.contains('guides') && d.objectStoreNames.contains('blobs')) { db = d; break; }
+      d.close();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    if (!db) throw new Error('myscribe IndexedDB 未初始化');
+    const store = db;
+    await new Promise<void>((res, rej) => {
+      const tx = store.transaction(['guides', 'blobs'], 'readwrite');
+      tx.objectStore('blobs').put({ id: blobId, mime: 'image/png', size: blob.size, width: 8, height: 8, blob, createdAt: now });
+      tx.objectStore('guides').put({
+        id: guideId, schemaVersion: 1, title: '长会话指南', description: '', author: '', createdAt: now, updatedAt: now,
+        folderId: null, favorite: false, deletedAt: null, theme: { accentColor: '#2b5cff', showNumbers: true, showFooter: true },
+        versionSeq: 0,
+        steps: Array.from({ length: n }, (_, i) => ({
+          id: 's' + i, action: 'click', createdAt: now + i,
+          caption: { type: 'doc', blocks: [{ kind: 'p', spans: [{ t: 'text', v: '步骤 ' + (i + 1) }] }] },
+          page: { url: 'https://long.test/', title: '长会话' }, meta: {},
+          image: { blobId, width: 8, height: 8 }, view: { crop: { x: 0, y: 0, w: 8, h: 8 }, zoomLevel: 1 }, annotations: [],
+        })),
+      });
+      tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+    });
+    store.close();
+    return { guideId, steps: n, blobId };
+  }, steps);
+}
+
+export async function setRecordingSession(ext: Ext, guideId: string, stepCount: number): Promise<void> {
+  await ext.sw.evaluate(async ({ guideId, stepCount }) => {
+    // @ts-ignore background 运行时环境
+    await chrome.storage.session.set({ 'myscribe.session': {
+      sessionId: 'long-session', guideId, active: true, paused: false,
+      windowId: -1, tabId: -1, startedAt: Date.now(), lastSeq: 0, stepCount,
+    } });
+  }, { guideId, stepCount });
+}
+
+export async function clearRecordingSession(ext: Ext): Promise<void> {
+  await ext.sw.evaluate(async () => {
+    // @ts-ignore background 运行时环境
+    await chrome.storage.session.remove('myscribe.session');
+  });
+}
+
 export function captionText(caption: any): string {
   const walk = (spans: any[]): string => (spans || []).map((s) => (s.t === 'text' ? s.v : walk(s.c))).join('');
   return (caption?.blocks || []).map((b: any) => ('spans' in b ? walk(b.spans) : b.items.map(walk).join(' '))).join(' ');
