@@ -94,6 +94,20 @@ describe('ThumbCache', () => {
     expect(log).toHaveBeenCalledWith('thumb create failed', 's1', expect.stringContaining('decode failed'));
     expect(log).toHaveBeenCalledWith('thumb create skipped', 's2');
   });
+  it('失败步骤加入负缓存：后续 sync 不重复解码，截图变化后仍可重试', async () => {
+    const create = vi.fn(async (blobId: string) => { if (blobId === 'bad') throw new Error('decode'); return 'url:' + blobId; });
+    const log = vi.fn();
+    const cache = new ThumbCache({ create, release: vi.fn(), log });
+    await cache.sync([{ id: 's1', blobId: 'bad' }]);
+    await cache.sync([{ id: 's1', blobId: 'bad' }]);
+    await cache.sync([{ id: 's1', blobId: 'bad' }]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(cache.size).toBe(0);
+    await cache.sync([{ id: 's1', blobId: 'good' }]);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(cache.snapshot()).toEqual({ s1: 'url:good' });
+  });
   it('clear 释放全部 URL，后续 sync 可重新创建', async () => {
     const { cache, created, released } = harness();
     await cache.sync([{ id: 's1', blobId: 'b1' }]);

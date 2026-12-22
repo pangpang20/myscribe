@@ -27,6 +27,8 @@ export function recentWindow<T>(items: readonly T[], max: number): { start: numb
 
 export class ThumbCache {
   private entries = new Map<string, ThumbEntry>();
+  /** 解码失败的步骤：记录其 blobId，避免每轮刷新重复解码损坏图片（长会话日志/CPU 放大） */
+  private failed = new Map<string, string>();
   private chain: Promise<void> = Promise.resolve();
 
   constructor(private deps: ThumbCacheDeps) {}
@@ -58,6 +60,7 @@ export class ThumbCache {
       try { this.deps.release(e.url); } catch (err) { this.deps.log?.('thumb release failed', String(err)); }
     }
     this.entries.clear();
+    this.failed.clear();
   }
 
   private async doSync(sources: readonly ThumbSource[]): Promise<void> {
@@ -68,13 +71,24 @@ export class ThumbCache {
       try { this.deps.release(e.url); } catch (err) { this.deps.log?.('thumb release failed', id, String(err)); }
       this.deps.log?.('thumb released', id);
     }
+    for (const [id, blobId] of [...this.failed]) {
+      if (wanted.get(id) === blobId) continue;
+      this.failed.delete(id);
+    }
     for (const s of sources) {
-      if (this.entries.has(s.id)) continue;
+      if (this.entries.has(s.id) || this.failed.has(s.id)) continue;
       try {
         const url = await this.deps.create(s.blobId);
-        if (!url) { this.deps.log?.('thumb create skipped', s.id); continue; }
+        if (!url) {
+          this.failed.set(s.id, s.blobId);
+          this.deps.log?.('thumb create skipped', s.id);
+          continue;
+        }
         this.entries.set(s.id, { blobId: s.blobId, url });
-      } catch (e) { this.deps.log?.('thumb create failed', s.id, String(e)); }
+      } catch (e) {
+        this.failed.set(s.id, s.blobId);
+        this.deps.log?.('thumb create failed', s.id, String(e));
+      }
     }
   }
 }
