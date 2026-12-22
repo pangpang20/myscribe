@@ -33,7 +33,7 @@ async function main() {
   let progressTimer: ReturnType<typeof setInterval> | null = null;
   const renderProgress = (p: ReturnType<ReturnType<typeof createExportProgress>['snapshot']>) => {
     const label = p.stage === 'encode'
-      ? ({ images: '压缩并内联图片', document: '生成文档分段', blob: '创建文件对象', none: '生成文件', file: '准备下载' } as Record<string, string>)[p.subStage]
+      ? ({ images: '内联原图 PNG', document: '生成文档分段', blob: '创建文件对象', none: '生成文件', file: '准备下载' } as Record<string, string>)[p.subStage]
       : ({ prepare: '准备图片', bake: '多线程烘焙', write: '下载' } as Record<ExportStage, string>)[p.stage];
     const workers = p.workers.map((w) => `W${w.id} ${w.stepIndex ? '第' + w.stepIndex + '步' : '空闲'}`).join(' · ');
     root.innerHTML = `<div style="max-width:520px;margin:60px auto;font:14px system-ui,sans-serif;color:#1f2937">
@@ -59,12 +59,12 @@ async function main() {
         progress.onStepDone(i, total);
       }, progress);
       if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
-      progress.setStage('encode', '压缩图片并生成自包含文档…');
+      progress.setStage('encode', opts.preserveOriginalImages !== false ? '内联原图 PNG 并生成自包含文档…' : '压缩图片并生成自包含文档…');
       renderProgress(progress.snapshot());
       const plan = await planHtmlImages(
         { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
         { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
-        { log },
+        { log, preserveOriginal: opts.preserveOriginalImages !== false },
       );
       const omitFull = plan.omittedFullCount > 0;
       const { prefix, parts, suffix } = renderHtmlDocumentParts(model, plan.images, omitFull);
@@ -90,7 +90,7 @@ async function main() {
         const plan = await planHtmlImages(
           { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
           { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
-          { log },
+          { log, preserveOriginal: opts.preserveOriginalImages !== false },
         );
         const { prefix, parts, suffix } = renderHtmlDocumentParts(model, plan.images, plan.omittedFullCount > 0);
         const m = /<body[^>]*>([\s\S]*)<\/body>/.exec(prefix + parts.join('') + suffix);

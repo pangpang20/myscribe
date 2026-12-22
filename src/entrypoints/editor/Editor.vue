@@ -158,7 +158,7 @@ const exportProgress = ref<ExportProgressSnapshot | null>(null);
 const stageLabel = (s: ExportStage, sub?: string): string => ({
   prepare: '准备图片',
   bake: '多线程烘焙',
-  encode: ({ images: '压缩并内联图片', document: '生成文档分段', blob: '创建文件对象', none: '生成文件' } as Record<string, string>)[sub ?? 'none'],
+  encode: ({ images: '内联原图 PNG', document: '生成文档分段', blob: '创建文件对象', none: '生成文件', file: '准备下载' } as Record<string, string>)[sub ?? 'none'],
   write: '下载',
 })[s];
 const workerStatusLabel = (s: string): string => ({ idle: '空闲', baking: '烘焙中', fallback: '回退', error: '错误' })[s] ?? s;
@@ -447,6 +447,7 @@ function ensureUnused() { void editingIndex; }
             <label class="chk"><input v-model="exp.includeNotes" type="checkbox"> 包含备注</label>
             <label class="chk" v-if="exportFormat !== 'pdf'"><input v-model="exp.includeCover" type="checkbox"> 包含封面与标题</label>
             <label class="chk" v-if="exportFormat !== 'pdf'"><input v-model="exp.showNumbers" type="checkbox"> 在图片上叠加步骤序号</label>
+            <label class="chk" v-if="exportFormat !== 'pdf'"><input v-model="exp.preserveOriginalImages" type="checkbox"> 保留原图 PNG（不压缩，文件更大）</label>
           </div>
           <div v-if="exportProgress" class="progress-panel">
             <div class="pg-head">

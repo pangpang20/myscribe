@@ -31,12 +31,13 @@ test('900 步长指南 HTML 单文件导出不报 Invalid string length', async 
     await expect(editor.locator('.progress-panel .pg-workers .pg-worker')).toHaveCount(4);
     await expect(editor.locator('.progress-panel .pg-meta')).toContainText('预计剩余');
     // 后半段细分：等待出现「压缩并内联图片」或「创建文件对象」阶段
-    await expect(editor.locator('.progress-panel .pg-head b')).toContainText(/压缩并内联图片|生成文档分段|创建文件对象/, { timeout: 60000 });
+    await expect(editor.locator('.progress-panel .pg-head b')).toContainText(/内联原图 PNG|生成文档分段|创建文件对象/, { timeout: 60000 });
     const dl = await dlP;
     const name = dl.suggestedFilename();
     expect(name).toContain('.html');
     expect(await editor.locator('.exp-err').count()).toBe(0);
     expect(logs.some((l) => l.includes('html images:')), '应有图片预算日志').toBe(true);
+    expect(logs.some((l) => l.includes('concurrency=20, preserveOriginal=true')), '应保留原图且 20 并发').toBe(true);
     expect(logs.some((l) => l.includes('html document:')), '应有分块文档日志').toBe(true);
     expect(logs.some((l) => l.includes('worker pool ready concurrency=4')), 'Worker 池应真正启动').toBe(true);
     expect(logs.some((l) => l.includes('worker bake failed')), '不应回退主线程').toBe(false);

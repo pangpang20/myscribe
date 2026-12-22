@@ -11,29 +11,32 @@ export interface ExportedFile { blob: Blob; fileName: string; mime: string }
 export interface ExportDeps extends ImageResolver {
   /** 图片尺寸查询（DOCX 需要像素尺寸） */
   imageSize?(stepIndex: number): { width: number; height: number } | null;
+  /** HTML 导出是否保留原图 PNG（默认 true） */
+  preserveOriginalImages?: boolean;
 }
 
 export async function exportHtml(model: ExportModel, deps: Partial<ExportDeps> = {}, progress?: ExportProgressController): Promise<ExportedFile> {
   const log = (...a: unknown[]) => console.log('[myscribe][export]', ...a);
   const imageCount = (model.coverBlob ? 1 : 0) + model.steps.filter((s) => s.image).length + model.steps.filter((s) => s.fullImage).length;
-  progress?.setSubStage('images', `压缩并内联图片（共 ${imageCount} 张）…`, '封面 → 每步局部图 → 完整图');
+  progress?.setSubStage('images', `内联原图 PNG（共 ${imageCount} 张，20 并发）…`, '封面 → 每步局部图 → 完整图');
   let lastUiUpdate = 0;
   const plan = await planHtmlImages(
     { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
     { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
     {
       log,
+      preserveOriginal: deps.preserveOriginalImages ?? true,
       onImageStart: (label, index, total) => {
         const t = Date.now();
         if (t - lastUiUpdate < 250 && index < total) return;
         lastUiUpdate = t;
-        progress?.setPhaseProgress(index - 1, total, `压缩并内联图片 ${index}/${total}：${label}`, `开始压缩 ${label}`);
+        progress?.setPhaseProgress(index - 1, total, `内联原图 ${index}/${total}：${label}`, `开始内联 ${label}`);
       },
       onImageDone: (label, index, total, bytes) => {
         const t = Date.now();
         if (t - lastUiUpdate < 250 && index < total) return;
         lastUiUpdate = t;
-        progress?.setPhaseProgress(index, total, `压缩并内联图片 ${index}/${total}：${label}`, `已内联 ${label}（${Math.round(bytes / 1024)} KB）`);
+        progress?.setPhaseProgress(index, total, `内联原图 ${index}/${total}：${label}`, `已内联 ${label}（${Math.round(bytes / 1024)} KB）`);
       },
     },
   );

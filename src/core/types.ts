@@ -147,8 +147,10 @@ export interface ExportOptions {
   showNumbers: boolean;
   /** 是否含封面 */
   includeCover: boolean;
-  /** 图片导出质量 0.6~0.95（WebP 编码） */
+  /** 图片导出质量 0.6~0.95（仅在关闭 preserveOriginalImages 时用于 WebP 压缩） */
   imageQuality: number;
+  /** HTML 导出保留原图 PNG（不二次有损压缩；默认 true） */
+  preserveOriginalImages?: boolean;
   /** 日志/文件名时间 */
   now?: number;
 }
@@ -158,4 +160,5 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   showNumbers: false,
   includeCover: true,
   imageQuality: 0.85,
+  preserveOriginalImages: true,
 };

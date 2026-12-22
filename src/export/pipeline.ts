@@ -124,7 +124,7 @@ export async function exportGuideFile(
   progress?.setStage('bake', '多线程烘焙步骤截图…', guide.steps.length);
   const { model, sizes } = await prepareExport(guide, opts, onStep, progress);
   progress?.setStage('encode', format === 'html' ? '压缩图片并生成自包含 HTML…' : format === 'markdown' ? '打包 Markdown 与图片…' : '生成 Word 文档…');
-  const out = format === 'html' ? await exportHtml(model, {}, progress)
+  const out = format === 'html' ? await exportHtml(model, { preserveOriginalImages: opts.preserveOriginalImages }, progress)
     : format === 'markdown' ? await exportMarkdown(model, progress)
       : await exportWord(model, { imageSize: (i) => sizes.get(i) ?? null }, progress);
   progress?.setStage('write', '准备下载文件…');

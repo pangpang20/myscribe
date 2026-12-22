@@ -32,7 +32,11 @@ export interface HtmlImageBudgetOptions {
   maxTotalBytes?: number;
   /** 单张图片原始字节上限，默认 4MB */
   maxSingleBytes?: number;
+  /** 图片内联并发数，默认 20 */
+  concurrency?: number;
   log?: (...a: unknown[]) => void;
+  /** 是否保留原图 PNG（默认 true；false 时按 maxEdge/quality 压缩为 WebP） */
+  preserveOriginal?: boolean;
   onImageStart?: (label: string, index: number, total: number) => void;
   onImageDone?: (label: string, index: number, total: number, encodedBytes: number) => void;
 }
@@ -41,8 +45,11 @@ export const DEFAULT_HTML_IMAGE_BUDGET = {
   maxEdge: 1400,
   mime: 'image/webp',
   quality: 0.82,
+  /** 默认保留原始 PNG，不做二次有损编码；预算上限仅在显式开启压缩时生效 */
   maxTotalBytes: 60 * 1024 * 1024,
   maxSingleBytes: 4 * 1024 * 1024,
+  /** 图片内联并发数（长指南 1929 张图时明显加速） */
+  concurrency: 20,
 };
 
 export interface HtmlImageEncodeDeps {
@@ -95,46 +102,60 @@ export async function planHtmlImages(
   for (const s of model.steps) if (s.image) tasks.push({ key: s.index, blob: s.image.blob, label: `step-${s.index}-focus`, priority: 'must' });
   for (const s of model.steps) if (s.fullImage) tasks.push({ key: 10000 + s.index, blob: s.fullImage.blob, label: `step-${s.index}-full`, priority: 'optional' });
   const progressTotal = tasks.length;
-  let progressIndex = 0;
+  const preserveOriginal = opts.preserveOriginal !== false;
+  const concurrency = Math.max(1, Math.min(budget.concurrency, 64));
+  let nextIndex = 0;
+  let doneCount = 0;
 
-  const add = async (key: number, blob: Blob, label: string, priority: 'must' | 'optional'): Promise<void> => {
-    progressIndex++;
-    opts.onImageStart?.(label, progressIndex, progressTotal);
-    if (blob.size > budget.maxSingleBytes) {
+  const add = async (task: { key: number; blob: Blob; label: string; priority: 'must' | 'optional' }, index: number): Promise<void> => {
+    const key = task.key, blob = task.blob, label = task.label, priority = task.priority;
+    opts.onImageStart?.(label, index, progressTotal);
+    if (!preserveOriginal && blob.size > budget.maxSingleBytes) {
       const msg = `skip ${label}: single image ${blob.size} bytes > ${budget.maxSingleBytes}`;
       logs.push(msg); opts.log?.('[myscribe][export]', msg);
       return;
     }
-    if (priority === 'optional' && total + blob.size > budget.maxTotalBytes) {
+    if (!preserveOriginal && priority === 'optional' && total + blob.size > budget.maxTotalBytes) {
       omittedFullCount++;
       return;
     }
     try {
-      const encoded = await deps.encode(blob, { maxEdge: budget.maxEdge, mime: budget.mime, quality: budget.quality });
+      const encoded = preserveOriginal ? blob : await deps.encode(blob, { maxEdge: budget.maxEdge, mime: budget.mime, quality: budget.quality });
       if (!encoded) return;
       const size = encoded.size;
-      if (priority === 'optional' && total + size > budget.maxTotalBytes) {
+      if (!preserveOriginal && priority === 'optional' && total + size > budget.maxTotalBytes) {
         omittedFullCount++;
         return;
       }
-      if (priority === 'must' && total + size > budget.maxTotalBytes * 1.5) {
+      if (!preserveOriginal && priority === 'must' && total + size > budget.maxTotalBytes * 1.5) {
         const msg = `skip ${label}: total budget exceeded (${total + size})`;
         logs.push(msg); opts.log?.('[myscribe][export]', msg);
         return;
       }
       images.set(key, await deps.toDataUrl(encoded));
       total += size;
-      opts.onImageDone?.(label, progressIndex, progressTotal, size);
+      doneCount++;
+      opts.onImageDone?.(label, doneCount, progressTotal, size);
     } catch (e) {
       const msg = `encode ${label} failed: ${String(e)}`;
       logs.push(msg); opts.log?.('[myscribe][export]', msg);
     }
   };
 
-  for (const task of tasks) await add(task.key, task.blob, task.label, task.priority);
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const i = nextIndex++;
+      if (i >= tasks.length) return;
+      await add(tasks[i], i + 1);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length || 1) }, () => worker()));
   const info = `html images: ${images.size} embedded, ${omittedFullCount} full shots omitted, ~${Math.round(total * 4 / 3 / 1024 / 1024)}MB base64`;
   logs.push(info);
   opts.log?.('[myscribe][export]', info);
+  const concurrencyLog = `image inline concurrency=${concurrency}, preserveOriginal=${preserveOriginal}`;
+  logs.push(concurrencyLog);
+  opts.log?.('[myscribe][export]', concurrencyLog);
   return { images, omittedFullCount, estimatedHtmlBytes: Math.round(total * 4 / 3), logs };
 }
 
