@@ -3,7 +3,7 @@
  * 动态注册/注销录制内容脚本、限速截图（≤2 次/秒）、写入 IndexedDB、广播状态、快捷键。
  */
 import { getDB } from '@/storage/db';
-import { putBlob } from '@/storage/blobs';
+import { storeScreenshotOnce } from '@/capture/screenshot';
 import { createGuide, getGuide, putGuide } from '@/storage/guides';
 import { createVersion, pruneVersions } from '@/storage/versions';
 import { getSettings } from '@/storage/settings';
@@ -76,15 +76,9 @@ async function injectIntoTab(tabId: number): Promise<void> {
   catch (e) { log('inject failed', tabId, String(e)); }
 }
 
-/** 截屏 dataURL → 原始 PNG Blob 存库（不二次有损压缩；完整图按浏览器实际可视区域像素输出） */
+/** 「重新截图」等单次抓图：复用同一套一次解码落库逻辑 */
 async function storeScreenshot(dataUrl: string): Promise<NonNullable<Step['image']>> {
-  const png = await (await fetch(dataUrl)).blob();
-  const bmp = await createImageBitmap(png);
-  try {
-    const iw = bmp.width, ih = bmp.height;
-    const blobId = await putBlob(png, { width: iw, height: ih });
-    return { blobId, width: iw, height: ih };
-  } finally { bmp.close?.(); }
+  return (await storeScreenshotOnce(dataUrl)).image;
 }
 
 // ---------------- 动作处理（串行 + 限速） ----------------
@@ -103,7 +97,6 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       const session = await getSession();
       if (!session || !session.active || session.paused) return;
       if (msg.url && isExtensionPage(msg.url)) return;
-      const settings = await getSettings();
       const windowId = sender.tab?.windowId ?? session.windowId;
       const startedAt = Date.now();
       let dataUrl: string | null = null;
@@ -115,9 +108,11 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       let bmpWidth = msg.viewport?.w ?? 0, bmpHeight = msg.viewport?.h ?? 0;
       if (dataUrl) {
         try {
-          const probe = await createImageBitmap(await (await fetch(dataUrl)).blob());
-          bmpWidth = probe.width; bmpHeight = probe.height; probe.close?.();
-          image = await storeScreenshot(dataUrl);
+          const shot = await storeScreenshotOnce(dataUrl);
+          image = shot.image;
+          bmpWidth = shot.width;
+          bmpHeight = shot.height;
+          log('screenshot stored', 'step=' + (session.stepCount + 1), shot.width + 'x' + shot.height, 'bytes=' + (dataUrl.length * 3 / 4 | 0), 'decodeMs=' + (Date.now() - capturedAt));
         } catch (e) { log('screenshot process failed', String(e)); }
       }
       const step = buildStepFromMeta({ draft: msg.draft, meta: msg, image, bmpWidth, bmpHeight, now: startedAt, lagMs: capturedAt - startedAt });
@@ -152,6 +147,7 @@ function onAction(msg: ActionMessage, sender: chrome.runtime.MessageSender): voi
       const cur = await getSession();
       if (cur && cur.active && cur.sessionId === session.sessionId) { cur.stepCount = index; await setSession(cur); }
       currentStepIndex = index;
+      log('step committed', 'index=' + index, 'merged=' + merged, 'action=' + step.action, 'apiRecords=' + (step.apiRecords?.length ?? 0), 'elapsedMs=' + (Date.now() - startedAt));
       await broadcastState({ index, caption: textNodeToPlain(step.caption), at: Date.now() });
     } catch (e) {
       log('onAction failed', String(e));
