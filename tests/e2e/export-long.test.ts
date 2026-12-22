@@ -1,0 +1,35 @@
+import { test, expect } from '@playwright/test';
+import { launchWithExtension, cleanup, openExtPage, seedLongGuide } from './helpers';
+
+const STEPS = 900;
+
+/**
+ * 900 步长指南 HTML 单文件导出回归：用户现场报「导出失败：RangeError: Invalid string length」。
+ * 这里直接写入 900 步 + 共用合法小图，验证分块 Blob 导出成功且图片预算生效。
+ */
+test('900 步长指南 HTML 单文件导出不报 Invalid string length', async () => {
+  const ext = await launchWithExtension();
+  try {
+    const editorSeedPage = await openExtPage(ext, 'sidepanel.html');
+    const seed = await seedLongGuide(editorSeedPage, STEPS);
+    const editor = await openExtPage(ext, `editor.html?id=${seed.guideId}`);
+    await expect(editor.locator('.step-card')).toHaveCount(STEPS);
+
+    // 打开导出抽屉，选择 HTML 单文件，开始下载
+    if (!(await editor.locator('.fmt-list').isVisible().catch(() => false))) {
+      await editor.locator('.topbar button', { hasText: '导出' }).click();
+    }
+    await expect(editor.locator('.fmt-list')).toBeVisible();
+    await editor.locator('.fmt').filter({ has: editor.locator('b', { hasText: 'HTML 单文件' }) }).click();
+    const logs: string[] = [];
+    editor.on('console', (m) => { const t = m.text(); if (t.includes('[myscribe][export]')) logs.push(t); });
+    const dlP = editor.waitForEvent('download', { timeout: 120000 });
+    await editor.locator('.exp-btns button.primary').click();
+    const dl = await dlP;
+    const name = dl.suggestedFilename();
+    expect(name).toContain('.html');
+    expect(await editor.locator('.exp-err').count()).toBe(0);
+    expect(logs.some((l) => l.includes('html images:')), '应有图片预算日志').toBe(true);
+    expect(logs.some((l) => l.includes('html document:')), '应有分块文档日志').toBe(true);
+  } finally { await cleanup(ext); }
+});

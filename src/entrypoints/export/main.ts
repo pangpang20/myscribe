@@ -8,7 +8,9 @@ import { getGuide } from '@/storage/guides';
 import { getPage } from '@/storage/pages';
 import { DEFAULT_EXPORT_OPTIONS, type ExportOptions, type Guide } from '@/core/types';
 import { prepareExport, exportGuideFile } from '@/export/pipeline';
-import { renderHtmlDocument } from '@/export/html';
+import { renderHtmlDocumentParts } from '@/export/html';
+import { planHtmlImages, createBrowserImageEncoder } from '@/export/imageParts';
+import { blobToDataUrl } from '@/export/model';
 import { sanitizeFileName, timestampSlug } from '@/export/model';
 
 const log = (...a: unknown[]) => console.log('[myscribe][export]', ...a);
@@ -34,31 +36,47 @@ async function main() {
       if (!g) throw new Error('指南不存在或已被删除');
       guideForTitle = g;
       fileName = sanitizeFileName(g.title);
-      const { model } = await prepareExport(g, opts);
-      const images = new Map<number, string>();
-      const { blobToDataUrl } = await import('@/export/model');
-      if (model.coverBlob) images.set(0, await blobToDataUrl(model.coverBlob));
-      for (const s of model.steps) if (s.image) images.set(s.index, await blobToDataUrl(s.image.blob));
-      html = renderHtmlDocument(model, images, { forPrint: true });
+      root.textContent = `正在生成文档并处理截图…（共 ${g.steps.length} 步）`;
+      const { model } = await prepareExport(g, opts, (i, total) => {
+        root.textContent = `正在烘焙第 ${i}/${total} 步截图…`;
+      });
+      const plan = await planHtmlImages(
+        { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
+        { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
+        { log },
+      );
+      const omitFull = plan.omittedFullCount > 0;
+      const { prefix, parts, suffix } = renderHtmlDocumentParts(model, plan.images, omitFull);
+      // 分块写入 document，避免一次性 document.write 数百 MB 字符串导致 RangeError / 崩溃
+      document.open();
+      document.write(prefix);
+      for (const part of parts) document.write(part);
+      document.write(suffix);
+      document.close();
+      document.title = fileName;
+      log('document ready', fileName, 'mode=', mode, 'images=', plan.images.size, 'omittedFull=', plan.omittedFullCount);
+      await afterDocumentReady(fileName, mode);
+      return;
     } else {
       const p = await getPage(id);
       if (!p) throw new Error('页面不存在');
+      fileName = sanitizeFileName(p.title);
       const cards: string[] = [];
       for (const gid of p.guideIds) {
         const g = await getGuide(gid);
         if (!g) continue;
         const { model } = await prepareExport(g, opts);
-        const images = new Map<number, string>();
-        const { blobToDataUrl } = await import('@/export/model');
-        if (model.coverBlob) images.set(0, await blobToDataUrl(model.coverBlob));
-        for (const s of model.steps) if (s.image) images.set(s.index, await blobToDataUrl(s.image.blob));
-        const h = renderHtmlDocument(model, images, { forPrint: true });
-        const m = /<body[^>]*>([\s\S]*)<\/body>/.exec(h);
-        const css = /<style>([\s\S]*?)<\/style>/.exec(h)?.[1] ?? '';
-        cards.push(`<style>${css.replace(/body\{[^}]*\}/, '')}</style>${m ? m[1] : h}`);
+        const plan = await planHtmlImages(
+          { coverBlob: model.coverBlob, coverExt: model.coverExt, steps: model.steps },
+          { encode: createBrowserImageEncoder(), toDataUrl: blobToDataUrl },
+          { log },
+        );
+        const { prefix, parts, suffix } = renderHtmlDocumentParts(model, plan.images, plan.omittedFullCount > 0);
+        const m = /<body[^>]*>([\s\S]*)<\/body>/.exec(prefix + parts.join('') + suffix);
+        const css = /<style>([\s\S]*?)<\/style>/.exec(prefix)?.[1] ?? '';
+        cards.push(`<style>${css.replace(/body\{[^}]*\}/, '')}</style>${m ? m[1] : ''}`);
       }
       const title = escapeHtml(p.title);
-      fileName = sanitizeFileName(p.title);
       html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title><style>body{background:#fff;color:#111827}${''}</style></head><body><h1 style="font-size:28px;margin:0 0 6px">${title}</h1><p style="color:#4b5563;margin:0 0 18px">${escapeHtml(p.description || '')}</p>${cards.map((c) => `<div class="page-part" style="break-after:page;page-break-after:always">${c}</div>`).join('')}</body></html>`;
     }
   } catch (e) {
@@ -72,7 +90,10 @@ async function main() {
   document.close();
   document.title = fileName;
   log('document ready', fileName, 'mode=', mode);
+  await afterDocumentReady(fileName, mode);
+}
 
+async function afterDocumentReady(fileName: string, mode: string): Promise<void> {
   // 顶部工具栏（打印时隐藏）
   const bar = document.createElement('div');
   bar.id = 'ms-print-bar';

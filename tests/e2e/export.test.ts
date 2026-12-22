@@ -84,13 +84,13 @@ test('导出 HTML / Word / Markdown：断网下全部成功，内容为最新编
     expect(text).toContain('在「城市」下拉框中选择「北京」');
     expect(text).toContain('在「密码」中输入密码');
     expect(text).toContain('这里填写真实邮箱');
-    expect(text).toContain('data:image/png;base64,');
+    expect(text).toMatch(/data:image\/(png|webp);base64,/);
     expect(text).toContain('查看完整截图');
     expect(text).not.toContain('<script');
     expect(text).not.toContain('TopSecret#2026');
     expect(text).not.toContain('<link');
     expect(text).not.toMatch(/src="http/);
-    expect((text.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect((text.match(/data:image\/(png|webp);base64,[A-Za-z0-9+/=]+/g) ?? []).length).toBeGreaterThanOrEqual(4);
 
     // ---- Markdown (.zip) ----
     const md = await exportOnce(editor, 'Markdown');
