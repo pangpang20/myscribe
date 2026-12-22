@@ -31,5 +31,7 @@ test('900 步长指南 HTML 单文件导出不报 Invalid string length', async 
     expect(await editor.locator('.exp-err').count()).toBe(0);
     expect(logs.some((l) => l.includes('html images:')), '应有图片预算日志').toBe(true);
     expect(logs.some((l) => l.includes('html document:')), '应有分块文档日志').toBe(true);
+    expect(logs.some((l) => l.includes('worker pool ready concurrency=4')), 'Worker 池应真正启动').toBe(true);
+    expect(logs.some((l) => l.includes('worker bake failed')), '不应回退主线程').toBe(false);
   } finally { await cleanup(ext); }
 });

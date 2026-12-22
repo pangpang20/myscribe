@@ -2,13 +2,54 @@ import type { ExportOptions, Guide, Step } from '@/core/types';
 import { getBlob } from '@/storage/blobs';
 import { bakeStepImage } from '@/render/bake';
 import { buildAnnotationSvg } from '@/render/svg';
-import { buildExportModel, type ExportModel, type ImageResolver } from './model';
+import { buildExportModel, DEFAULT_EXPORT_CONCURRENCY, type ExportModel, type ImageResolver } from './model';
 import { exportHtml, exportMarkdown, exportWord, type ExportedFile } from './index';
+import { ExportWorkerPool } from './workerPool';
+import type { ExportBakePayload, ExportBakeResult } from './exportWorkerTypes';
 
 /** 浏览器端图片解析：从 IndexedDB 读原始截图 → 按步骤 view/annotations 烘焙为成品图（导出即固化打码与高亮） */
-export function browserResolver(opts: { onStep?: (index: number, total: number) => void } = {}): ImageResolver & { imageSize(guide: Guide): Map<number, { width: number; height: number }> } {
+export function browserResolver(opts: {
+  onStep?: (index: number, total: number) => void;
+  concurrency?: number;
+  log?: (...a: unknown[]) => void;
+} = {}): ImageResolver & { imageSize(guide: Guide): Map<number, { width: number; height: number }>; dispose: () => void } {
   const sizes = new Map<number, { width: number; height: number }>();
+  const log = opts.log ?? ((...a: unknown[]) => console.log('[myscribe][export]', ...a));
+  const size = Math.max(1, Math.min(opts.concurrency ?? DEFAULT_EXPORT_CONCURRENCY, 8));
+  const pool = typeof Worker !== 'undefined' ? new ExportWorkerPool({ size, log }) : null;
+  if (pool) log('worker pool ready', 'concurrency=' + size);
+  const bakeOnMainThread = async (payload: ExportBakePayload): Promise<ExportBakeResult> => {
+    const { step, index, showNumbers, accentColor } = payload;
+    const rec = step.image ? await getBlob(step.image.blobId) : null;
+    let image: ExportBakeResult['image'] = null;
+    let fullImage: ExportBakeResult['fullImage'] = null;
+    if (rec && step.image) {
+      const focus = await bakeStepImage(rec.blob, step.image.width, step.image.height, step.view, step.annotations, {
+        mime: 'image/png', quality: 1, maxEdge: 0,
+        stepNumber: showNumbers ? index : undefined, accentColor,
+      });
+      image = { blob: focus.blob, ext: 'png', width: focus.width, height: focus.height };
+      const full = await bakeStepImage(rec.blob, step.image.width, step.image.height,
+        { crop: { x: 0, y: 0, w: step.image.width, h: step.image.height }, zoomLevel: 1 },
+        step.annotations,
+        { mime: 'image/png', quality: 1, maxEdge: 0, stepNumber: undefined, accentColor });
+      fullImage = { blob: full.blob, ext: 'png', width: full.width, height: full.height };
+    }
+    return { index, image, fullImage };
+  };
   return {
+    async resolveStepBatch(step: Step, index: number, exp: ExportOptions, guide: Guide) {
+      const payload: ExportBakePayload = { index, step, showNumbers: exp.showNumbers, accentColor: guide.theme.accentColor };
+      let result: ExportBakeResult;
+      try {
+        result = pool ? await pool.run(payload) : await bakeOnMainThread(payload);
+      } catch (e) {
+        log('worker bake failed, fallback to main thread', index, String(e));
+        result = await bakeOnMainThread(payload);
+      }
+      if (result.image) sizes.set(index, { width: result.image.width, height: result.image.height });
+      return { image: result.image, fullImage: result.fullImage };
+    },
     async resolveStep(step: Step, index: number, exp: ExportOptions, guide: Guide) {
       if (!step.image) return null;
       const rec = await getBlob(step.image.blobId);
@@ -47,6 +88,7 @@ export function browserResolver(opts: { onStep?: (index: number, total: number) 
       return { blob: out.blob, ext: 'png' };
     },
     imageSize() { return sizes; },
+    dispose() { pool?.dispose(); },
   };
 }
 
@@ -54,8 +96,10 @@ export interface BuiltModels { model: ExportModel; sizes: Map<number, { width: n
 
 export async function prepareExport(guide: Guide, opts: ExportOptions, onStep?: (i: number, total: number) => void): Promise<BuiltModels> {
   const resolver = browserResolver({ onStep });
-  const model = await buildExportModel(guide, opts, resolver);
-  return { model, sizes: resolver.imageSize(guide) };
+  try {
+    const model = await buildExportModel(guide, opts, resolver, onStep);
+    return { model, sizes: resolver.imageSize(guide) };
+  } finally { resolver.dispose(); }
 }
 
 export async function exportGuideFile(guide: Guide, format: 'html' | 'markdown' | 'docx', opts: ExportOptions, onStep?: (i: number, total: number) => void): Promise<ExportedFile> {
