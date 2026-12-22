@@ -25,6 +25,10 @@ export interface NetworkCollectorOptions {
   log?: (...a: unknown[]) => void;
 }
 
+/** 长录制会话下未终结请求与去重集合的上限（防止 CDP 事件丢失导致无限增长） */
+export const MAX_PENDING_REQUESTS = 256;
+export const PENDING_REQUEST_TTL_MS = 30_000;
+
 interface PendingRequest {
   requestId: string;
   tabId?: number;
@@ -50,8 +54,12 @@ export class NetworkCollector {
   private bodyFetched = new Set<string>();
   /** 当前事件所属标签页 */
   private currentTabId?: number;
+  /** 时间源（测试可注入） */
+  private now: () => number;
 
-  constructor(private opts: NetworkCollectorOptions = {}) {}
+  constructor(private opts: NetworkCollectorOptions = {}, now: () => number = () => Date.now()) {
+    this.now = now;
+  }
 
   get isAttached(): boolean { return this.attached; }
   getRecords(): ApiRecord[] { return this.records; }
@@ -110,6 +118,42 @@ export class NetworkCollector {
     return out;
   }
 
+  /** 测试/诊断用：当前挂起请求数与去重集合大小 */
+  get bufferSizes(): { pending: number; bodyFetched: number; records: number } {
+    return { pending: this.pending.size, bodyFetched: this.bodyFetched.size, records: this.records.length };
+  }
+
+  /**
+   * 清理超时/超量的挂起请求，并同步清掉去重标记。
+   * 每个新请求到达时调用一次，无定时器、不依赖浏览器事件保证。
+   */
+  private sweepPending(): void {
+    const t = this.now();
+    let swept = 0;
+    for (const [id, rec] of this.pending) {
+      if (t - rec.at > PENDING_REQUEST_TTL_MS) {
+        this.pending.delete(id);
+        this.bodyFetched.delete(id);
+        swept++;
+      }
+    }
+    while (this.pending.size > MAX_PENDING_REQUESTS) {
+      const oldest = this.pending.keys().next().value;
+      if (oldest === undefined) break;
+      this.pending.delete(oldest);
+      this.bodyFetched.delete(oldest);
+      swept++;
+    }
+    // 去重集合不应超过仍可能存活的请求数 + 一个窗口余量
+    while (this.bodyFetched.size > MAX_PENDING_REQUESTS * 2) {
+      const oldest = this.bodyFetched.values().next().value;
+      if (oldest === undefined) break;
+      this.bodyFetched.delete(oldest);
+      swept++;
+    }
+    if (swept) this.opts.log?.('network buffer swept', swept, 'pending=' + this.pending.size, 'bodyFetched=' + this.bodyFetched.size);
+  }
+
   private shouldIgnore(url: string, mime?: string, method?: string): boolean {
     if (url.startsWith('chrome-extension://') || url.startsWith('devtools://') || url.startsWith('chrome://')) return true;
     const filter = this.opts.urlFilter?.trim();
@@ -138,15 +182,17 @@ export class NetworkCollector {
         url,
         postData: typeof req.postData === 'string' ? req.postData : undefined,
         headers: req.headers,
-        at: Date.now(),
+        at: this.now(),
       });
+      // 插入后再清理：保证新请求本身也参与 TTL / 超量判定
+      this.sweepPending();
       return;
     }
     if (method === 'Network.responseReceived') {
       const rec = this.pending.get(params.requestId);
       if (!rec) return;
       const resp = params.response ?? {};
-      if (this.shouldIgnore(rec.url, resp.mimeType, rec.method)) { this.pending.delete(params.requestId); return; }
+      if (this.shouldIgnore(rec.url, resp.mimeType, rec.method)) { this.pending.delete(params.requestId); this.bodyFetched.delete(params.requestId); return; }
       let responseBody: ApiPayloadInfo | null = null;
       try {
         if (!this.bodyFetched.has(params.requestId)) {
@@ -184,10 +230,12 @@ export class NetworkCollector {
       };
       this.records.push(record);
       this.pending.delete(params.requestId);
+      this.bodyFetched.delete(params.requestId);
       return;
     }
     if (method === 'Network.loadingFailed') {
       this.pending.delete(params.requestId);
+      this.bodyFetched.delete(params.requestId);
     }
   }
 }
